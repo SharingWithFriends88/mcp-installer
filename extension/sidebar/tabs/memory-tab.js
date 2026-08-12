@@ -16,7 +16,12 @@
   // ============================================================================
 
   function initTab() {
-    render();
+    var learn = (typeof GPD_ProgressiveLearn !== 'undefined') ? GPD_ProgressiveLearn : null;
+    if (learn && learn.load) {
+      learn.load().then(function () { render(); }).catch(function () { render(); });
+    } else {
+      render();
+    }
     loadConfig();
     checkMemoryConfigured();
   }
@@ -28,6 +33,7 @@
   function render() {
     container.innerHTML =
       '<div class="memory-tab-container">' +
+        renderProgressiveLearnCard() +
         renderMemoryStatusCard() +
         renderMemoryInitCard() +
         renderFinetuningCard() +
@@ -35,7 +41,113 @@
         renderActionsCard() +
       '</div>';
     attachEventListeners();
+    attachProgressiveListeners();
   }
+
+  function renderProgressiveLearnCard() {
+    var learn = (typeof GPD_ProgressiveLearn !== 'undefined') ? GPD_ProgressiveLearn : null;
+    var stats = learn ? learn.getStatsPairs() : [];
+    var memories = learn ? learn.listMemories() : [];
+    var feed = learn ? learn.getFeedLog(25) : [];
+    var enabled = learn && learn.getStats ? !!(learn.getStats().enabled !== false) : true;
+
+    var statsHtml = stats.map(function (pair) {
+      return '<div class="stat-box"><div class="value">' + pair[1] + '</div><div class="label">' + pair[0] + '</div></div>';
+    }).join('');
+
+    var memHtml = memories.length
+      ? memories.slice(0, 20).map(function (m) {
+          return '<div class="result-item" style="padding:8px;" data-mem-id="' + m.id + '">' +
+            '<b>' + (m.type || 'fact') + '</b> <span class="badge">w' + (m.weight || 1) + '</span>' +
+            '<div style="font-size:12px;margin-top:4px;">' + String(m.content || '').replace(/</g, '&lt;') + '</div>' +
+            '<div style="margin-top:6px;display:flex;gap:4px;">' +
+              '<button class="btn btn-sm btn-secondary mem-weight" data-id="' + m.id + '">+weight</button>' +
+              '<button class="btn btn-sm btn-secondary mem-del" data-id="' + m.id + '">Delete</button>' +
+            '</div></div>';
+        }).join('')
+      : '<div class="empty-state"><div class="message">No progressive memories yet. Add facts below, or use the app — learning keeps a feed log of everything fed in.</div></div>';
+
+    var feedHtml = feed.length
+      ? feed.map(function (f) {
+          var when = new Date(f.ts).toLocaleString();
+          return '<div style="font-size:11px;padding:4px 0;border-bottom:1px solid #1e293b;color:#94a3b8;">' +
+            '<code style="color:#7dd3fc;">' + String(f.action || '').replace(/</g, '&lt;') + '</code> · ' + when +
+            (f.detail ? '<div style="color:#64748b;">' + String(f.detail).replace(/</g, '&lt;') + '</div>' : '') +
+            '</div>';
+        }).join('')
+      : '<div class="text-xs text-muted">Feed log empty — Studio OCR, Triage steps, clips, and chats will appear here.</div>';
+
+    return '<div class="card" style="border:1px solid #38bdf8;">' +
+      '<div class="card-header">' +
+        '<h3 class="section-title">Progressive Learning</h3>' +
+        '<label class="toggle" title="Keep a progressive log of data fed into DANMAN">' +
+          '<input type="checkbox" id="prog-learn-enabled" ' + (enabled ? 'checked' : '') + '>' +
+          '<span class="slider"></span>' +
+        '</label>' +
+      '</div>' +
+      '<p style="font-size:12px;color:#94a3b8;margin-bottom:8px;">What DANMAN knows about you — and a progressive log of data it was fed. Synced across all browser tabs.</p>' +
+      '<div class="stat-row" id="prog-stats">' + (statsHtml || '') + '</div>' +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0;">' +
+        '<button class="btn btn-primary btn-sm" id="prog-add-mem">+ Add memory</button>' +
+        '<button class="btn btn-secondary btn-sm" id="prog-refresh">Refresh</button>' +
+      '</div>' +
+      '<div class="section-title" style="margin-top:8px;">Memories</div>' +
+      '<div id="prog-mem-list">' + memHtml + '</div>' +
+      '<div class="section-title" style="margin-top:12px;">Feed log</div>' +
+      '<div id="prog-feed-log" style="max-height:220px;overflow:auto;">' + feedHtml + '</div>' +
+    '</div>';
+  }
+
+  function attachProgressiveListeners() {
+    var learn = (typeof GPD_ProgressiveLearn !== 'undefined') ? GPD_ProgressiveLearn : null;
+    if (!learn) return;
+
+    var en = document.getElementById('prog-learn-enabled');
+    if (en) {
+      en.addEventListener('change', function () {
+        learn.setEnabled(en.checked);
+        if (window.Toast) Toast.success(en.checked ? 'Progressive learning on' : 'Progressive learning paused');
+      });
+    }
+    var addBtn = document.getElementById('prog-add-mem');
+    if (addBtn) {
+      addBtn.addEventListener('click', function () {
+        var type = prompt('Type (preference|fact|correction|pattern):', 'fact') || 'fact';
+        var content = prompt('Memory content:');
+        if (!content) return;
+        learn.addMemory(type, content);
+        render();
+        if (window.Toast) Toast.success('Memory added');
+      });
+    }
+    var refresh = document.getElementById('prog-refresh');
+    if (refresh) refresh.addEventListener('click', function () { render(); });
+
+    container.querySelectorAll('.mem-weight').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var m = learn.listMemories().find(function (x) { return x.id === btn.getAttribute('data-id'); });
+        if (m) learn.updateMemory(m.id, { weight: (m.weight || 1) + 1 });
+        render();
+      });
+    });
+    container.querySelectorAll('.mem-del').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        learn.updateMemory(btn.getAttribute('data-id'), { deleted: true });
+        render();
+      });
+    });
+  }
+
+  // Live cross-tab refresh for progressive learn
+  window.addEventListener('gpd-learn-updated', function () {
+    if (container.classList.contains('active') || document.querySelector('#tab-memory.active')) {
+      // Soft refresh progressive section only when visible
+      try {
+        var card = container.querySelector('#prog-feed-log');
+        if (card) render();
+      } catch (_) {}
+    }
+  });
 
   function renderMemoryStatusCard() {
     var statusBadge = memoryConfigured

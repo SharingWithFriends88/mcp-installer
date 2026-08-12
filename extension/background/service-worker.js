@@ -729,15 +729,19 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
       break;
 
     case 'gpd-open-sheets':
-      // Open the configured Google Sheet in a new tab
+      // Open the configured Google Sheet — use canonical config (not legacy gpd_config)
       try {
-        var sheetResult = await chrome.storage.local.get('gpd_config');
-        var cfg = (sheetResult && sheetResult.gpd_config) || {};
-        var sheetId = cfg.google_sheets_id || cfg.gs_spreadsheet_id || '';
+        var sheetCfg = await ConfigManager.load();
+        var sheetId = (sheetCfg.sheets && sheetCfg.sheets.spreadsheet_id) ||
+          (sheetCfg.setup && sheetCfg.setup.spreadsheet_id) ||
+          (sheetCfg.memory && sheetCfg.memory.spreadsheet_id) || '';
+        if (typeof GPD_GoogleIds !== 'undefined' && GPD_GoogleIds.extractSpreadsheetId) {
+          sheetId = GPD_GoogleIds.extractSpreadsheetId(sheetId);
+        }
         if (sheetId) {
           chrome.tabs.create({ url: 'https://docs.google.com/spreadsheets/d/' + sheetId + '/edit' });
         } else {
-          chrome.tabs.create({ url: 'https://sheets.google.com' });
+          chrome.runtime.openOptionsPage();
         }
       } catch (e) {
         chrome.tabs.create({ url: 'https://sheets.google.com' });
@@ -904,6 +908,27 @@ STYLE:
 - Format responses with markdown when helpful (bold, lists, code blocks)`;
 
 async function handleDanmanChat(payload) {
+  // Workbench-style payloads (system + messages[]) from Studio / Triage tabs
+  if (payload && Array.isArray(payload.messages) && !payload.message) {
+    const parts = [];
+    if (payload.system) parts.push(String(payload.system));
+    payload.messages.forEach(function (m) {
+      const role = (m && m.role) || 'user';
+      let text = '';
+      if (typeof m.content === 'string') text = m.content;
+      else if (Array.isArray(m.content)) {
+        text = m.content.map(function (c) {
+          if (!c) return '';
+          if (typeof c === 'string') return c;
+          if (c.type === 'text') return c.text || '';
+          if (c.type === 'image') return '[image attached]';
+          return '';
+        }).join('\n');
+      }
+      parts.push(role.toUpperCase() + ': ' + text);
+    });
+    payload = Object.assign({}, payload, { message: parts.join('\n\n') });
+  }
   const { message, includeContext = false, attachmentContext = '', bridgeRag = false } = payload;
   const sessionId = Logger.sessionId;
 

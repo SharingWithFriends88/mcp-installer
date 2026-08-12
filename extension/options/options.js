@@ -2640,7 +2640,15 @@
     // Load autofill templates from storage
     loadTemplates();
 
-    console.log('[DANMAN] Options page v7.5.1 initialized');
+    console.log('[DANMAN] Options page v7.6.0 initialized');
+
+    // Reload when sidebar or another tab saves config
+    try {
+      const B = (typeof browser !== 'undefined' && browser.storage) ? browser : chrome;
+      B.storage.onChanged.addListener((changes, area) => {
+        if (area === 'local' && changes.config) initConfig();
+      });
+    } catch (_) {}
   }
 
   function initQuickConnect() {
@@ -2663,33 +2671,41 @@
         const sheetsId = (getVal('quick-sheets-id') || '').trim();
         const driveId = (getVal('quick-drive-id') || '').trim();
         try {
-          await sendMsg('CONFIG_SAVE', {
+          const ids = (typeof GPD_GoogleIds !== 'undefined') ? GPD_GoogleIds : null;
+          const sheetsId = ids ? ids.extractSpreadsheetId(getVal('quick-sheets-id')) : (getVal('quick-sheets-id') || '').trim();
+          const driveId = ids ? ids.extractDriveFolderId(getVal('quick-drive-id')) : (getVal('quick-drive-id') || '').trim();
+          const payload = {
             backend: {
               webhook_url: webhookUrl,
-              webhook_secret: webhookSecret,
               master_folder_id: driveId
             },
             sheets: {
               webhook_url: webhookUrl,
-              webhook_secret: webhookSecret,
               method: 'webhook',
               spreadsheet_id: sheetsId,
               drive_folder_id: driveId
             },
-            gas_ui: { url: gasUiUrl },
+            gas_ui: { url: gasUiUrl || webhookUrl },
             memory: {
               folder_id: driveId,
               drive_folder_id: driveId,
               enabled: !!driveId
             }
-          });
-          // Keep Integrations fields in sync
+          };
+          if (webhookSecret) {
+            payload.backend.webhook_secret = webhookSecret;
+            payload.sheets.webhook_secret = webhookSecret;
+          }
+          await sendMsg('CONFIG_SAVE', payload);
+          // Keep Integrations fields in sync (single webhook)
           setVal('backend-webhook-url', webhookUrl);
-          setVal('backend-webhook-secret', webhookSecret);
+          if (webhookSecret) setVal('backend-webhook-secret', webhookSecret);
           setVal('backend-folder-id', driveId);
           setVal('gs-webhook-url', webhookUrl);
-          setVal('gs-webhook-secret', webhookSecret);
+          if (webhookSecret) setVal('gs-webhook-secret', webhookSecret);
           setVal('gs-spreadsheet-id', sheetsId);
+          setVal('quick-sheets-id', sheetsId);
+          setVal('quick-drive-id', driveId);
           if (status) status.textContent = 'Saved. Press Sync to import IDs and keys.';
         } catch (e) {
           if (status) status.textContent = 'Save failed: ' + (e.message || e);

@@ -564,7 +564,9 @@
       <button class="tab macros-tab" data-tab="macros"><span class="tab-icon">&#9881;</span><span class="tab-label">Macros</span></button>
       <button class="tab execute-tab" data-tab="execute"><span class="tab-icon">&#9654;</span><span class="tab-label">Execute</span></button>
       <button class="tab ocr-tab" data-tab="ocr"><span class="tab-icon">&#128269;</span><span class="tab-label">OCR</span></button>
+      <button class="tab" data-tab="studio"><span class="tab-icon">&#128444;</span><span class="tab-label">Studio</span></button>
       <button class="tab soql-tab" data-tab="soql"><span class="tab-icon">&#128202;</span><span class="tab-label">SOQL</span></button>
+      <button class="tab" data-tab="triage"><span class="tab-icon">&#127911;</span><span class="tab-label">Triage</span></button>
       <button class="tab" data-tab="eject"><span class="tab-icon">&#9889;</span><span class="tab-label">EJECT</span></button>
       <button class="tab" data-tab="cellsforce"><span class="tab-icon">&#129518;</span><span class="tab-label">CellsF</span></button>
       <button class="tab" data-tab="sheets"><span class="tab-icon">&#128200;</span><span class="tab-label">Sheets</span></button>
@@ -586,7 +588,9 @@
       <div id="tab-macros" class="tab-content"><!-- Macros --></div>
       <div id="tab-execute" class="tab-content"><!-- Execute --></div>
       <div id="tab-ocr" class="tab-content"><!-- OCR --></div>
+      <div id="tab-studio" class="tab-content"><!-- Screenshot Studio --></div>
       <div id="tab-soql" class="tab-content"><!-- Workbench SOQL --></div>
+      <div id="tab-triage" class="tab-content"><!-- Case Triage --></div>
       <div id="tab-eject" class="tab-content"><!-- EJECT --></div>
       <div id="tab-cellsforce" class="tab-content" style="padding:0;">
         <!-- Full CellsForce v3.2 app, mounted as-is (lazy-loaded by sidebar.js) -->
@@ -608,6 +612,8 @@
 
   <script src="../core/app-version.js"></script>
   <script src="../core/model-catalog.js"></script>
+  <script src="../core/google-ids.js"></script>
+  <script src="../core/progressive-learn.js"></script>
   <script src="i18n/dms-i18n.js"></script>
   <script src="core/macro-step-schema.js"></script>
   <script src="core/macro-shared.js"></script>
@@ -631,7 +637,9 @@
   <script src="tabs/execute-tab.js"></script>
   <script src="../lib/pdf.min.js"></script>
   <script src="tabs/ocr-tab.js"></script>
+  <script src="tabs/studio-tab.js"></script>
   <script src="tabs/soql-tab.js"></script>
+  <script src="tabs/triage-tab.js"></script>
   <script src="tabs/sheets-tab.js"></script>
   <script src="tabs/memory-tab.js"></script>
   <script src="core/ingest-engine.js"></script>

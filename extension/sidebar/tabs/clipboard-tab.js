@@ -327,7 +327,9 @@
   // ============================================================================
 
   window.addEventListener('message', function(e) {
-    if (e.source !== window) return;
+    // Content script posts into the sidebar iframe → e.source is parent, not window.
+    // Also accept same-window messages (tests / internal).
+    if (e.source !== window && e.source !== window.parent) return;
     var msg = e.data;
     if (!msg || typeof msg !== 'object') return;
 
@@ -360,6 +362,29 @@
       }
     }
   });
+
+  // Global storage sync — other tabs / AHK-driven captures land in chrome.storage
+  try {
+    B.storage.onChanged.addListener(function(changes, area) {
+      if (area !== 'local' || !changes.gpd_clipboard_state) return;
+      var nv = changes.gpd_clipboard_state.newValue;
+      var remoteSlots = (nv && nv.state && nv.state.slots) || (nv && nv.slots) || null;
+      if (!remoteSlots || !Array.isArray(remoteSlots)) return;
+      for (var i = 0; i < Math.min(remoteSlots.length, SLOT_COUNT); i++) {
+        if (slots[i].frozen) continue;
+        var r = remoteSlots[i];
+        if (!r) continue;
+        slots[i].content = r.content || '';
+        slots[i].contentType = r.contentType || 'text';
+        slots[i].timestamp = r.timestamp ? new Date(r.timestamp).getTime() : slots[i].timestamp;
+        if (r.hotkey != null) slots[i].hotkey = r.hotkey;
+        if (r.frozen != null) slots[i].frozen = !!r.frozen;
+      }
+      if (remoteSlots[0] && remoteSlots[0].content) lastClipboardText = remoteSlots[0].content;
+      render();
+      updateStats();
+    });
+  } catch (_) {}
 
   // ============================================================================
   // PASTE — Write to system clipboard + route through service worker to page
