@@ -1,30 +1,16 @@
-# mcp-installer - A MCP Server to install MCP Servers
+# GetPower DANMAN + MCP installer workspace
 
-This server is a server that installs other MCP servers for you. Install it, and you can ask Claude to install MCP servers hosted in npm or PyPi for you. Requires `npx` and `uv` to be installed for node and Python servers respectively.
+This repository now hosts:
 
-![image](https://github.com/user-attachments/assets/d082e614-b4bc-485c-a7c5-f80680348793)
+- `extension/` — **GetPower DANMAN v7.5.1** browser extension (unified webhook settings, updated LLM catalog, GAS Console tab)
+- `gas-bridge-kit/` — Apps Script bridge files (`DANMAN_Bridge.gs`, `Bridge_ConfigSync.gs`, Drive/Enterprise helpers)
+- `src/` — original `@anaisbetts/mcp-installer` MCP server
 
-### How to install:
+## Quick start (extension)
 
-Put this into your `claude_desktop_config.json` (either at `~/Library/Application Support/Claude` on macOS or `C:\Users\NAME\AppData\Roaming\Claude` on Windows):
+1. Load unpacked: Chrome → `chrome://extensions` → Load unpacked → `extension/`
+2. Options → **Quick Connect** (or sidebar Settings): paste Apps Script `/exec` URL + secret → **Sync from Webhook**
+3. Deploy `gas-bridge-kit/DANMAN_Bridge.gs` + `Bridge_ConfigSync.gs` on your backend so Sync can pull Drive/Sheets IDs and API keys
+4. Optional: set Script Property `GAS_UI_URL` and open the sidebar **GAS** tab for the HTML console
 
-```json
-  "mcpServers": {
-    "mcp-installer": {
-      "command": "npx",
-      "args": [
-        "@anaisbetts/mcp-installer"
-      ]
-    }
-  }
-```
-
-### Example prompts
-
-> Hey Claude, install the MCP server named mcp-server-fetch
-
-> Hey Claude, install the @modelcontextprotocol/server-filesystem package as an MCP server. Use ['/Users/anibetts/Desktop'] for the arguments
-
-> Hi Claude, please install the MCP server at /Users/anibetts/code/mcp-youtube, I'm too lazy to do it myself.
-
-> Install the server @modelcontextprotocol/server-github. Set the environment variable GITHUB_PERSONAL_ACCESS_TOKEN to '1234567890'
+See `extension/README.md` and `gas-bridge-kit/README.md` for details.
