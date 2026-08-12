@@ -14,7 +14,7 @@ import { spawnPromise } from "spawn-rx";
 const server = new Server(
   {
     name: "mcp-installer",
-    version: "0.5.0",
+    version: "0.5.1",
   },
   {
     capabilities: {
@@ -107,28 +107,60 @@ async function isNpmPackage(name: string) {
   }
 }
 
+function getClaudeDesktopConfigPath(): string {
+  if (process.platform === "win32") {
+    return path.join(
+      os.homedir(),
+      "AppData",
+      "Roaming",
+      "Claude",
+      "claude_desktop_config.json"
+    );
+  }
+
+  if (process.platform === "linux") {
+    return path.join(
+      os.homedir(),
+      ".config",
+      "Claude",
+      "claude_desktop_config.json"
+    );
+  }
+
+  return path.join(
+    os.homedir(),
+    "Library",
+    "Application Support",
+    "Claude",
+    "claude_desktop_config.json"
+  );
+}
+
+function parseEnvEntries(env?: string[]): Record<string, string> {
+  return (env ?? []).reduce((acc, val) => {
+    const separatorIndex = val.indexOf("=");
+    if (separatorIndex === -1) {
+      return acc;
+    }
+
+    const key = val.slice(0, separatorIndex);
+    const value = val.slice(separatorIndex + 1);
+    if (!key) {
+      return acc;
+    }
+
+    acc[key] = value;
+    return acc;
+  }, {} as Record<string, string>);
+}
+
 function installToClaudeDesktop(
   name: string,
   cmd: string,
   args: string[],
   env?: string[]
 ) {
-  const configPath =
-    process.platform === "win32"
-      ? path.join(
-          os.homedir(),
-          "AppData",
-          "Roaming",
-          "Claude",
-          "claude_desktop_config.json"
-        )
-      : path.join(
-          os.homedir(),
-          "Library",
-          "Application Support",
-          "Claude",
-          "claude_desktop_config.json"
-        );
+  const configPath = getClaudeDesktopConfigPath();
 
   let config: any;
   try {
@@ -137,12 +169,7 @@ function installToClaudeDesktop(
     config = {};
   }
 
-  const envObj = (env ?? []).reduce((acc, val) => {
-    const [key, value] = val.split("=");
-    acc[key] = value;
-
-    return acc;
-  }, {} as Record<string, string>);
+  const envObj = parseEnvEntries(env);
 
   const newServer = {
     command: cmd,
@@ -153,6 +180,7 @@ function installToClaudeDesktop(
   const mcpServers = config.mcpServers ?? {};
   mcpServers[name] = newServer;
   config.mcpServers = mcpServers;
+  fs.mkdirSync(path.dirname(configPath), { recursive: true });
   fs.writeFileSync(configPath, JSON.stringify(config, null, 2));
 }
 

@@ -1,18 +1,19 @@
 {
   "name": "@anaisbetts/mcp-installer",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "bin": {
     "mcp-installer": "./lib/index.mjs"
   },
   "description": "A MCP server to install other MCP servers",
-  "main": "index.js",
+  "main": "./lib/index.mjs",
   "scripts": {
-    "prepare": "tsc && shx chmod +x ./lib/index.mjs"
+    "prepare": "tsc && shx chmod +x ./lib/index.mjs",
+    "build": "tsc && shx chmod +x ./lib/index.mjs"
   },
   "author": "Ani Betts <anais@anaisbetts.org>",
   "license": "MIT",
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.0.1",
+    "@modelcontextprotocol/sdk": "^1.30.0",
     "rimraf": "^6.0.1",
     "spawn-rx": "^4.0.0"
   },

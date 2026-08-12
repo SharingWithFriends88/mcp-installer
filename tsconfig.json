@@ -15,7 +15,9 @@
     "pretty": true,
     "target": "es2015",
     "outDir": "lib",
-    "lib": ["dom", "es2015"]
+    "lib": ["dom", "es2015"],
+    "skipLibCheck": true,
+    "esModuleInterop": true
   },
   "formatCodeOptions": {
     "indentSize": 2,
