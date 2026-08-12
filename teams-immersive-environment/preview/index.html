@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Team Harbor Plaza — GLB Preview</title>
+    <style>
+      :root {
+        --bg0: #10161a;
+        --bg1: #1a2a2e;
+        --ink: #f3efe7;
+        --muted: #b7c7c0;
+        --accent: #3f8f86;
+      }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; background: var(--bg0); color: var(--ink); font-family: "Segoe UI", "Trebuchet MS", sans-serif; }
+      #app { position: relative; width: 100%; height: 100%; overflow: hidden; }
+      canvas { width: 100%; height: 100%; display: block; outline: none; }
+      .panel {
+        position: absolute; left: 1.25rem; top: 1.25rem; z-index: 2;
+        max-width: min(28rem, calc(100vw - 2.5rem));
+        padding: 1rem 1.15rem 1.1rem;
+        background: linear-gradient(160deg, rgba(16, 22, 26, 0.88), rgba(26, 42, 46, 0.72));
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        backdrop-filter: blur(8px);
+      }
+      h1 { margin: 0 0 0.35rem; font-size: 1.35rem; letter-spacing: 0.02em; font-weight: 650; }
+      p { margin: 0; color: var(--muted); font-size: 0.95rem; line-height: 1.45; }
+      .meta { margin-top: 0.75rem; font-size: 0.82rem; color: var(--accent); }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <div class="panel">
+        <h1>Team Harbor Plaza</h1>
+        <p>Local preview of the Teams Immersive meeting environment. Drag to orbit, scroll to zoom.</p>
+        <div class="meta" id="status">Loading GLB…</div>
+      </div>
+      <canvas id="renderCanvas"></canvas>
+    </div>
+    <script src="https://cdn.babylonjs.com/babylon.js"></script>
+    <script src="https://cdn.babylonjs.com/loaders/babylonjs.loaders.min.js"></script>
+    <script>
+      (async function () {
+        const canvas = document.getElementById("renderCanvas");
+        const status = document.getElementById("status");
+        const engine = new BABYLON.Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true });
+        const scene = new BABYLON.Scene(engine);
+        scene.clearColor = new BABYLON.Color4(0.06, 0.09, 0.1, 1);
+
+        const camera = new BABYLON.ArcRotateCamera(
+          "camera",
+          Math.PI * 0.25,
+          Math.PI * 0.38,
+          32,
+          new BABYLON.Vector3(0, 1.2, -1),
+          scene
+        );
+        camera.attachControl(canvas, true);
+        camera.lowerRadiusLimit = 8;
+        camera.upperRadiusLimit = 60;
+        camera.wheelPrecision = 20;
+
+        // Preview-only lighting (Teams Immersive supplies its own runtime lighting).
+        const hemi = new BABYLON.HemisphericLight("hemi", new BABYLON.Vector3(0.2, 1, 0.3), scene);
+        hemi.intensity = 0.95;
+        const dir = new BABYLON.DirectionalLight("dir", new BABYLON.Vector3(-0.4, -1, 0.35), scene);
+        dir.position = new BABYLON.Vector3(8, 18, -6);
+        dir.intensity = 0.85;
+
+        try {
+          const result = await BABYLON.SceneLoader.ImportMeshAsync(
+            "",
+            "../assets/",
+            "TeamHarborPlaza.glb",
+            scene
+          );
+          const meshes = result.meshes.filter((m) => m.name && m.name !== "__root__");
+          status.textContent = `Loaded ${meshes.length} mesh nodes · preview lighting only`;
+        } catch (err) {
+          console.error(err);
+          status.textContent = "Failed to load GLB. Serve this folder over HTTP (see README).";
+        }
+
+        engine.runRenderLoop(() => scene.render());
+        window.addEventListener("resize", () => engine.resize());
+      })();
+    </script>
+  </body>
+</html>

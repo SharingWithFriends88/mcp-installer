@@ -1,0 +1,71 @@
+{
+  "name": "Team Harbor Plaza",
+  "description": "Walkable amphitheater meeting plaza with central stage, tiered seating, perimeter columns, side gathering nooks, and a clean backdrop wall for Teams Immersive runtime content.",
+  "format": "glb",
+  "teams_immersive": {
+    "target": "Custom environment upload to Immersive Collections",
+    "recommended_max_mb": 100,
+    "hard_limit_mb": 250,
+    "recommended_max_draw_calls": 500,
+    "cameras_included": false,
+    "baked_lights_included": false,
+    "teams_managed_objects_included": false
+  },
+  "stats": {
+    "output": "TeamHarborPlaza.glb",
+    "file_size_bytes": 251240,
+    "file_size_mb": 0.24,
+    "draw_calls": 6,
+    "meshes": {
+      "Floor": {
+        "vertices": 408,
+        "triangles": 204
+      },
+      "Stage": {
+        "vertices": 178,
+        "triangles": 152
+      },
+      "Seating": {
+        "vertices": 2304,
+        "triangles": 1152
+      },
+      "Architecture": {
+        "vertices": 2688,
+        "triangles": 1620
+      },
+      "Accent": {
+        "vertices": 648,
+        "triangles": 400
+      },
+      "Backdrop": {
+        "vertices": 72,
+        "triangles": 36
+      }
+    },
+    "total_triangles": 3564,
+    "total_vertices": 6298,
+    "materials": [
+      "Floor",
+      "Stage",
+      "Seating",
+      "Architecture",
+      "Accent",
+      "Backdrop"
+    ],
+    "cameras": 0,
+    "lights": 0
+  },
+  "upload": {
+    "steps": [
+      "Open Teams desktop \u2192 Events \u2192 Manage \u2192 View Immersive Collections",
+      "Open or create a Collection \u2192 Environments \u2192 Upload environment",
+      "Upload assets/TeamHarborPlaza.glb and assets/TeamHarborPlaza_thumbnail.png",
+      "Actions \u2192 Create template, then schedule an immersive event with that template"
+    ],
+    "docs": [
+      "https://learn.microsoft.com/en-us/microsoftteams/teams-immersive-custom-environments",
+      "https://learn.microsoft.com/en-us/microsoftteams/teams-immersive-collections"
+    ]
+  },
+  "validate_in": "https://sandbox.babylonjs.com/"
+}
