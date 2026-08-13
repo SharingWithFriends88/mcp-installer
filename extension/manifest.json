@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "GetPower DANMAN",
-  "version": "7.5.1",
+  "version": "7.6.0",
   "description": "Web scraping, link extraction, AI-powered form auto-fill, DANMAN chat with memory retrieval, EJECT pipeline, RAG tree explorer, Google Drive/Sheets integration, and one-click backend setup.",
   "browser_specific_settings": {
     "gecko": {
@@ -43,6 +43,7 @@
       "background/core/utils.js",
       "background/core/dms-utils.js",
       "core/model-catalog.js",
+      "core/google-ids.js",
       "background/core/config.js",
       "background/core/storage.js",
       "background/core/api.js",

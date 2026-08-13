@@ -142,7 +142,7 @@ const DEFAULT_CONFIG = {
 };
 
 function normalizeConfig(config) {
-  const merged = deepMerge(DEFAULT_CONFIG, config || {});
+  let merged = deepMerge(DEFAULT_CONFIG, config || {});
   merged.api_keys = deepMerge(DEFAULT_CONFIG.api_keys, merged.api_keys || {});
   merged.ai_models = deepMerge(DEFAULT_CONFIG.ai_models, merged.ai_models || {});
   merged.autofill_templates = merged.autofill_templates || {};
@@ -154,6 +154,28 @@ function normalizeConfig(config) {
   });
   if (!AVAILABLE_MODELS[merged.ai_provider]) {
     merged.ai_provider = DEFAULT_CONFIG.ai_provider;
+  }
+  // Accept full Google Sheets / Drive URLs and collapse to IDs once
+  if (typeof GPD_GoogleIds !== 'undefined' && GPD_GoogleIds.normalizeConfigIds) {
+    merged = GPD_GoogleIds.normalizeConfigIds(merged);
+  }
+  // Single webhook: if only one is set, mirror to the other
+  if (merged.backend && merged.sheets) {
+    if (merged.backend.webhook_url && !merged.sheets.webhook_url) {
+      merged.sheets.webhook_url = merged.backend.webhook_url;
+    }
+    if (merged.sheets.webhook_url && !merged.backend.webhook_url) {
+      merged.backend.webhook_url = merged.sheets.webhook_url;
+    }
+    if (merged.backend.webhook_secret && !merged.sheets.webhook_secret) {
+      merged.sheets.webhook_secret = merged.backend.webhook_secret;
+    }
+    if (merged.sheets.webhook_secret && !merged.backend.webhook_secret) {
+      merged.backend.webhook_secret = merged.sheets.webhook_secret;
+    }
+  }
+  if (merged.gas_ui && !merged.gas_ui.url && merged.backend && merged.backend.webhook_url) {
+    merged.gas_ui.url = merged.backend.webhook_url;
   }
   return merged;
 }
@@ -174,7 +196,16 @@ const ConfigManager = {
   },
   async updateConfig(updates) {
     const current = await this.getConfig();
-    const updated = normalizeConfig(deepMerge(current, updates || {}));
+    // Preserve secrets/keys when incoming fields are empty strings
+    const cleaned = JSON.parse(JSON.stringify(updates || {}));
+    if (cleaned.backend && cleaned.backend.webhook_secret === '') delete cleaned.backend.webhook_secret;
+    if (cleaned.sheets && cleaned.sheets.webhook_secret === '') delete cleaned.sheets.webhook_secret;
+    if (cleaned.api_keys) {
+      Object.keys(cleaned.api_keys).forEach((k) => {
+        if (!cleaned.api_keys[k]) delete cleaned.api_keys[k];
+      });
+    }
+    const updated = normalizeConfig(deepMerge(current, cleaned));
     await browserApi.storage.set({ config: updated });
     return updated;
   },

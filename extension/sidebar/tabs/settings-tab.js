@@ -10,7 +10,7 @@
   // ===== Render =====
   container.innerHTML = `
     <div class="tab-title">&#9881;&#65039; Settings</div>
-    <div class="tab-desc">One connection: paste Webhook URL + Secret, then Sync. Drive folder ID, Sheets ID, API keys, and script properties import automatically.</div>
+    <div class="tab-desc">Enter each value once. Full Google Sheets / Drive URLs are OK — IDs are extracted automatically. Full API keys and advanced options live in the extension Options page.</div>
 
     <!-- Unified Connection -->
     <div class="card" id="card-unified-connect" style="border:1px solid #38bdf8;">
@@ -19,24 +19,24 @@
         <span class="badge" id="unified-sync-badge" style="font-size:10px;">Not synced</span>
       </div>
       <p style="font-size:12px;color:#94a3b8;margin-bottom:10px;">
-        Use your Apps Script <code>/exec</code> URL and the same value as Script Property
-        <code>BRIDGE_SECRET</code> or <code>WEBHOOK_SECRET</code>. Deploy
-        <code>Bridge_ConfigSync.gs</code> so Sync can pull IDs and keys.
+        One Apps Script <code>/exec</code> URL + secret powers Sheets, Drive sync, Memory, Triage export, and GAS Console.
+        Prefer the <strong>extension Options</strong> page for first-time setup; this tab mirrors the same fields.
       </p>
       <div class="form-group">
-        <label>Webhook_URL</label>
+        <label>Webhook_URL <span class="text-muted">(GAS /exec — used everywhere)</span></label>
         <input type="url" id="set-webhook-url" placeholder="https://script.google.com/macros/s/.../exec">
       </div>
       <div class="form-group">
         <label>Webhook_Secret</label>
         <div class="settings-key-row">
-          <input type="password" id="set-webhook-secret" placeholder="Script property secret">
+          <input type="password" id="set-webhook-secret" placeholder="Leave blank to keep existing">
           <button class="btn btn-sm btn-secondary settings-toggle-vis" data-target="set-webhook-secret" title="Show/hide">&#128065;</button>
         </div>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
         <button class="btn btn-primary" id="btn-sync-webhook" style="flex:1;">&#128260; Sync from Webhook</button>
-        <button class="btn btn-secondary btn-sm" id="btn-save-webhook-only">Save URL/Secret</button>
+        <button class="btn btn-secondary btn-sm" id="btn-save-webhook-only">Save</button>
+        <button class="btn btn-secondary btn-sm" id="btn-open-options">Open Options</button>
       </div>
       <div id="unified-sync-status" class="text-xs text-muted" style="margin-bottom:8px;"></div>
       <div id="unified-sync-summary" style="display:none;font-size:11px;color:#94a3b8;background:#0f172a;border-radius:6px;padding:8px;">
@@ -46,25 +46,33 @@
         <div>API keys: <span id="sum-api-keys">—</span></div>
       </div>
       <div class="form-group" style="margin-top:10px;">
-        <label>Drive Folder ID <span class="text-muted">(auto-filled by Sync)</span></label>
-        <input type="text" id="set-drive-folder-id" placeholder="Synced from backend">
+        <label>Drive folder <span class="text-muted">(full URL or ID)</span></label>
+        <input type="text" id="set-drive-folder-id" placeholder="https://drive.google.com/drive/folders/... or ID">
       </div>
       <div class="form-group">
-        <label>Sheets ID <span class="text-muted">(auto-filled by Sync)</span></label>
-        <input type="text" id="set-sheets-id" placeholder="Synced from backend">
+        <label>Google Sheet <span class="text-muted">(full URL or ID)</span></label>
+        <input type="text" id="set-sheets-id" placeholder="https://docs.google.com/spreadsheets/d/.../edit or ID">
       </div>
       <div class="form-group">
-        <label>GAS Console URL <span class="text-muted">(HTML tab)</span></label>
-        <input type="url" id="set-gas-ui-url" placeholder="https://script.google.com/macros/s/.../exec">
-        <div style="font-size:10px;color:#64748b;margin-top:4px;">Paste your Apps Script HTML web app URL — it opens in the GAS Console tab.</div>
+        <label>GAS Console / HTML URL <span class="text-muted">(optional — Sync can fill this)</span></label>
+        <input type="url" id="set-gas-ui-url" placeholder="Same /exec URL or dedicated HTML deployment">
+        <div style="font-size:10px;color:#64748b;margin-top:4px;">Defaults to Webhook_URL when blank. Not a second secret — just the HTML entrypoint.</div>
+      </div>
+      <!-- Hidden legacy fields so gatherConfig / method toggles keep working -->
+      <input type="hidden" id="set-sheets-webhook" value="">
+      <input type="hidden" id="set-sheets-oauth" value="">
+      <input type="hidden" id="set-sheets-apikey" value="">
+      <div style="display:none;">
+        <button class="btn btn-sm settings-method-btn active" data-method="webhook">Webhook</button>
       </div>
     </div>
 
-    <!-- AI Provider -->
+    <!-- AI Provider (models only — keys in Options) -->
     <div class="card">
       <div class="card-header">
         <span class="section-title">AI Provider</span>
       </div>
+      <p style="font-size:11px;color:#64748b;margin-bottom:8px;">API keys are managed once in Options (or imported via Sync). Empty key fields never wipe saved keys.</p>
 
       <div class="form-group">
         <label>Provider</label>
@@ -89,9 +97,9 @@
       </div>
 
       <div class="form-group">
-        <label>Claude API Key</label>
+        <label>Claude API Key <span class="text-muted">(optional override)</span></label>
         <div class="settings-key-row">
-          <input type="password" id="set-key-claude" placeholder="sk-ant-...">
+          <input type="password" id="set-key-claude" placeholder="Leave blank to keep existing">
           <button class="btn btn-sm btn-secondary settings-toggle-vis" data-target="set-key-claude" title="Show/hide">&#128065;</button>
           <button class="btn btn-sm btn-secondary settings-test-btn" data-provider="claude" title="Test">Test</button>
         </div>
@@ -100,7 +108,7 @@
       <div class="form-group">
         <label>Gemini API Key</label>
         <div class="settings-key-row">
-          <input type="password" id="set-key-gemini" placeholder="AI...">
+          <input type="password" id="set-key-gemini" placeholder="Leave blank to keep existing">
           <button class="btn btn-sm btn-secondary settings-toggle-vis" data-target="set-key-gemini" title="Show/hide">&#128065;</button>
           <button class="btn btn-sm btn-secondary settings-test-btn" data-provider="gemini" title="Test">Test</button>
         </div>
@@ -109,7 +117,7 @@
       <div class="form-group">
         <label>OpenAI API Key</label>
         <div class="settings-key-row">
-          <input type="password" id="set-key-openai" placeholder="sk-...">
+          <input type="password" id="set-key-openai" placeholder="Leave blank to keep existing">
           <button class="btn btn-sm btn-secondary settings-toggle-vis" data-target="set-key-openai" title="Show/hide">&#128065;</button>
           <button class="btn btn-sm btn-secondary settings-test-btn" data-provider="openai" title="Test">Test</button>
         </div>
@@ -118,40 +126,10 @@
       <div class="form-group">
         <label>Firecrawl API Key</label>
         <div class="settings-key-row">
-          <input type="password" id="set-key-firecrawl" placeholder="fc-...">
+          <input type="password" id="set-key-firecrawl" placeholder="Leave blank to keep existing">
           <button class="btn btn-sm btn-secondary settings-toggle-vis" data-target="set-key-firecrawl" title="Show/hide">&#128065;</button>
           <button class="btn btn-sm btn-secondary settings-test-btn" data-provider="firecrawl" title="Test">Test</button>
         </div>
-      </div>
-    </div>
-
-    <!-- Google Sheets (advanced) -->
-    <div class="card">
-      <div class="card-header">
-        <span class="section-title">Google Sheets (Advanced)</span>
-      </div>
-
-      <div class="form-group">
-        <label>Method</label>
-        <div class="settings-toggle-group">
-          <button class="btn btn-sm settings-method-btn" data-method="api">API</button>
-          <button class="btn btn-sm settings-method-btn active" data-method="webhook">Webhook</button>
-        </div>
-      </div>
-
-      <div class="form-group" id="set-sheets-webhook-group">
-        <label>Sheets Webhook URL <span class="text-muted">(usually same as above)</span></label>
-        <input type="url" id="set-sheets-webhook" placeholder="https://script.google.com/macros/s/.../exec">
-      </div>
-
-      <div class="form-group" id="set-sheets-oauth-group">
-        <label>OAuth Token</label>
-        <input type="password" id="set-sheets-oauth" placeholder="ya29...">
-      </div>
-
-      <div class="form-group">
-        <label>API Key</label>
-        <input type="password" id="set-sheets-apikey" placeholder="AIza...">
       </div>
     </div>
 
@@ -420,32 +398,64 @@
   }
 
   $('btn-sync-webhook').addEventListener('click', syncFromWebhook);
+  const openOpts = $('btn-open-options');
+  if (openOpts) {
+    openOpts.addEventListener('click', () => {
+      try {
+        if (chrome.runtime && chrome.runtime.openOptionsPage) chrome.runtime.openOptionsPage();
+        else window.open(chrome.runtime.getURL('options/options.html'), '_blank');
+      } catch (e) {
+        window.open('../options/options.html', '_blank');
+      }
+    });
+  }
   $('btn-save-webhook-only').addEventListener('click', async () => {
     try {
-      await window.sendToBackground('CONFIG_SAVE', {
+      const webhookUrl = ($('set-webhook-url').value || '').trim().split('?')[0];
+      const webhookSecret = ($('set-webhook-secret').value || '').trim();
+      const extracted = extractIds($('set-drive-folder-id').value, $('set-sheets-id').value);
+      const gasUiUrl = ($('set-gas-ui-url').value || '').trim().split('?')[0] || webhookUrl;
+      const payload = {
         backend: {
-          webhook_url: ($('set-webhook-url').value || '').trim().split('?')[0],
-          webhook_secret: ($('set-webhook-secret').value || '').trim()
+          webhook_url: webhookUrl,
+          master_folder_id: extracted.drive
         },
         sheets: {
-          webhook_url: ($('set-webhook-url').value || '').trim().split('?')[0],
-          webhook_secret: ($('set-webhook-secret').value || '').trim(),
+          webhook_url: webhookUrl,
           method: 'webhook',
-          spreadsheet_id: ($('set-sheets-id').value || '').trim(),
-          drive_folder_id: ($('set-drive-folder-id').value || '').trim()
+          spreadsheet_id: extracted.sheets,
+          drive_folder_id: extracted.drive
         },
-        gas_ui: { url: ($('set-gas-ui-url').value || '').trim() },
+        gas_ui: { url: gasUiUrl },
         memory: {
-          folder_id: ($('set-drive-folder-id').value || '').trim(),
-          drive_folder_id: ($('set-drive-folder-id').value || '').trim()
+          folder_id: extracted.drive,
+          drive_folder_id: extracted.drive
         }
-      });
-      if (window.Toast) Toast.success('Webhook credentials saved');
+      };
+      // Never wipe secret with an empty field
+      if (webhookSecret) {
+        payload.backend.webhook_secret = webhookSecret;
+        payload.sheets.webhook_secret = webhookSecret;
+      }
+      await window.sendToBackground('CONFIG_SAVE', payload);
+      if (window.Toast) Toast.success('Connection saved');
       $('unified-sync-status').textContent = 'Saved. Press Sync to import IDs and keys.';
+      await loadConfig();
     } catch (e) {
       if (window.Toast) Toast.error(e.message || String(e));
     }
   });
+
+  // Cross-tab / Options page config sync
+  try {
+    const B = (typeof browser !== 'undefined' && browser.storage) ? browser : chrome;
+    B.storage.onChanged.addListener((changes, area) => {
+      if (area !== 'local') return;
+      if (changes.config || changes.gpd_config) {
+        loadConfig().catch(() => {});
+      }
+    });
+  } catch (_) {}
 
   container.querySelectorAll('.settings-test-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
@@ -553,7 +563,11 @@
 
   function applyConfig(c) {
     if (c.webhookUrl) $('set-webhook-url').value = c.webhookUrl;
-    if (c.webhookSecret) $('set-webhook-secret').value = c.webhookSecret;
+    // Never auto-fill secrets/keys into password fields — blank means "keep existing"
+    if ($('set-webhook-secret')) {
+      $('set-webhook-secret').value = '';
+      $('set-webhook-secret').placeholder = c.webhookSecret ? '•••• saved — leave blank to keep' : 'Leave blank to keep existing';
+    }
     if (c.driveFolderId) $('set-drive-folder-id').value = c.driveFolderId;
     if (c.gasUiUrl) $('set-gas-ui-url').value = c.gasUiUrl;
 
@@ -564,21 +578,21 @@
       if (c.models.gemini) $('set-model-gemini').value = c.models.gemini;
     }
     if (c.keys) {
-      if (c.keys.claude) $('set-key-claude').value = c.keys.claude;
-      if (c.keys.gemini) $('set-key-gemini').value = c.keys.gemini;
-      if (c.keys.openai) $('set-key-openai').value = c.keys.openai;
-      if (c.keys.firecrawl) $('set-key-firecrawl').value = c.keys.firecrawl;
+      ['claude', 'gemini', 'openai', 'firecrawl'].forEach((k) => {
+        const el = $('set-key-' + k);
+        if (!el) return;
+        el.value = '';
+        el.placeholder = c.keys[k] ? '•••• saved — leave blank to keep' : 'Leave blank to keep existing';
+      });
     }
 
     if (c.sheets) {
       if (c.sheets.method) {
         methodBtns.forEach(b => b.classList.toggle('active', b.dataset.method === c.sheets.method));
-        updateSheetsVisibility();
+        if (typeof updateSheetsVisibility === 'function') updateSheetsVisibility();
       }
       if (c.sheets.spreadsheetId) $('set-sheets-id').value = c.sheets.spreadsheetId;
-      if (c.sheets.webhookUrl) $('set-sheets-webhook').value = c.sheets.webhookUrl;
-      if (c.sheets.oauthToken) $('set-sheets-oauth').value = c.sheets.oauthToken;
-      if (c.sheets.apiKey) $('set-sheets-apikey').value = c.sheets.apiKey;
+      if ($('set-sheets-webhook')) $('set-sheets-webhook').value = c.webhookUrl || c.sheets.webhookUrl || '';
     }
 
     if (c.salesforce) {
@@ -607,33 +621,47 @@
   }
 
   // ===== Gather config =====
+  function extractIds(driveOrUrl, sheetsOrUrl) {
+    const ids = (typeof GPD_GoogleIds !== 'undefined') ? GPD_GoogleIds : null;
+    return {
+      drive: ids ? ids.extractDriveFolderId(driveOrUrl) : String(driveOrUrl || '').trim(),
+      sheets: ids ? ids.extractSpreadsheetId(sheetsOrUrl) : String(sheetsOrUrl || '').trim()
+    };
+  }
+
   function gatherConfig() {
     const webhookUrl = ($('set-webhook-url').value || '').trim().split('?')[0];
     const webhookSecret = ($('set-webhook-secret').value || '').trim();
-    const sheetsWebhook = ($('set-sheets-webhook').value || webhookUrl || '').trim().split('?')[0];
+    // Single webhook URL for Sheets + backend — no duplicate field
+    const sheetsWebhook = webhookUrl;
+    const gasUiUrl = ($('set-gas-ui-url').value || '').trim().split('?')[0] || webhookUrl;
+    const extracted = extractIds($('set-drive-folder-id').value, $('set-sheets-id').value);
+    const keys = {
+      claude: ($('set-key-claude').value || '').trim(),
+      gemini: ($('set-key-gemini').value || '').trim(),
+      openai: ($('set-key-openai').value || '').trim(),
+      firecrawl: ($('set-key-firecrawl').value || '').trim()
+    };
+    // Drop empty keys so CONFIG_SAVE deep-merge does not wipe synced secrets
+    Object.keys(keys).forEach((k) => { if (!keys[k]) delete keys[k]; });
     return {
       webhookUrl,
       webhookSecret,
-      driveFolderId: ($('set-drive-folder-id').value || '').trim(),
-      gasUiUrl: ($('set-gas-ui-url').value || '').trim(),
+      driveFolderId: extracted.drive,
+      gasUiUrl,
       aiProvider: $('set-ai-provider').value,
       models: {
         claude: $('set-model-claude').value,
         openai: $('set-model-openai').value,
         gemini: $('set-model-gemini').value
       },
-      keys: {
-        claude: $('set-key-claude').value,
-        gemini: $('set-key-gemini').value,
-        openai: $('set-key-openai').value,
-        firecrawl: $('set-key-firecrawl').value
-      },
+      keys,
       sheets: {
         method: container.querySelector('.settings-method-btn.active')?.dataset.method || 'webhook',
-        spreadsheetId: $('set-sheets-id').value,
+        spreadsheetId: extracted.sheets,
         webhookUrl: sheetsWebhook,
-        oauthToken: $('set-sheets-oauth').value,
-        apiKey: $('set-sheets-apikey').value
+        oauthToken: ($('set-sheets-oauth').value || '').trim(),
+        apiKey: ($('set-sheets-apikey').value || '').trim()
       },
       salesforce: {
         instanceUrl: $('set-sf-instance').value,
@@ -757,19 +785,23 @@
   /** Inverse of mapToSidebarSettings — sidebar field shape → canonical config. */
   function mapFromSidebarSettings(s) {
     const webhookUrl = (s.webhookUrl || s.sheets?.webhookUrl || '').split('?')[0];
-    const webhookSecret = s.webhookSecret || '';
+    const webhookSecret = (s.webhookSecret || '').trim();
     const driveFolderId = s.driveFolderId || '';
+    const apiKeys = {};
+    Object.keys(s.keys || {}).forEach((k) => {
+      const v = (s.keys[k] || '').trim();
+      if (v && !isRedactedSidebarValue(v)) apiKeys[k] = v;
+    });
     const out = {
       ai_provider: s.aiProvider,
-      api_keys: { ...(s.keys || {}) },
+      api_keys: apiKeys,
       ai_models: { ...(s.models || {}) },
       backend: {
         webhook_url: webhookUrl,
-        webhook_secret: webhookSecret,
         master_folder_id: driveFolderId
       },
       gas_ui: {
-        url: s.gasUiUrl || ''
+        url: s.gasUiUrl || webhookUrl || ''
       },
       memory: {
         folder_id: driveFolderId,
@@ -780,9 +812,8 @@
         method: s.sheets.method,
         spreadsheet_id: s.sheets.spreadsheetId,
         webhook_url: webhookUrl || s.sheets.webhookUrl,
-        webhook_secret: webhookSecret,
-        oauth_token: s.sheets.oauthToken,
-        api_key: s.sheets.apiKey,
+        oauth_token: s.sheets.oauthToken || undefined,
+        api_key: s.sheets.apiKey || undefined,
         drive_folder_id: driveFolderId
       },
       salesforce: {
@@ -800,6 +831,13 @@
         respect_robots: s.scraping.respectRobots
       }
     };
+    if (webhookSecret) {
+      out.backend.webhook_secret = webhookSecret;
+      out.sheets.webhook_secret = webhookSecret;
+    }
+    if (typeof GPD_GoogleIds !== 'undefined' && GPD_GoogleIds.normalizeConfigIds) {
+      return GPD_GoogleIds.normalizeConfigIds(out);
+    }
     return out;
   }
 

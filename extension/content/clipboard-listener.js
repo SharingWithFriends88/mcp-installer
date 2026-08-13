@@ -489,13 +489,44 @@
     try {
       document.addEventListener('copy', handleClipboardEvent);
       document.addEventListener('cut', handleClipboardEvent);
+      // AHK / system paste often never fires copy — capture paste payloads too
+      document.addEventListener('paste', handleClipboardEvent);
       document.addEventListener('keydown', handleHotkey, true);
       setupMessageListener();
       loadNumpadModeState();
-      console.log('[DANMAN] Clipboard listener v6.9.0 initialized (focus tracking + custom hotkeys + numpad mode)');
+      startGlobalClipboardPoll();
+      console.log('[DANMAN] Clipboard listener v7.6.0 initialized (paste + global poll + hotkeys)');
     } catch (err) {
       console.error('[DANMAN] Clipboard listener init error:', err);
     }
+  }
+
+  // Global poll so AHK clipboard writes sync across tabs even without copy events
+  var lastPolledText = '';
+  var globalPollId = null;
+  function startGlobalClipboardPoll() {
+    if (globalPollId) return;
+    globalPollId = setInterval(async function () {
+      try {
+        if (document.hidden) return;
+        if (!navigator.clipboard || !navigator.clipboard.readText) return;
+        var text = await navigator.clipboard.readText();
+        if (!text || !text.trim() || text === lastPolledText) return;
+        lastPolledText = text;
+        var msg = {
+          type: 'GPD_CLIPBOARD_CAPTURE',
+          content: text,
+          contentType: 'text',
+          timestamp: new Date().toISOString(),
+          sourceUrl: window.location.href,
+          via: 'global-poll'
+        };
+        sendToSidebar(msg);
+        sendToServiceWorker({ type: 'CLIPBOARD_NEW_CAPTURE', payload: msg });
+      } catch (_) {
+        // Permission / focus restrictions — ignore
+      }
+    }, 2000);
   }
 
   if (document.readyState === 'loading') {

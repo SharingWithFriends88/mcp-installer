@@ -103,12 +103,12 @@
         </div>
         <div class="subsection-body open" id="subsection-quick-synced-body">
           <div class="form-group">
-            <label for="quick-sheets-id">Sheets ID</label>
-            <input type="text" id="quick-sheets-id" class="input" placeholder="Filled by Sync">
+            <label for="quick-sheets-id">Google Sheet (full URL or ID)</label>
+            <input type="text" id="quick-sheets-id" class="input" placeholder="https://docs.google.com/spreadsheets/d/.../edit">
           </div>
           <div class="form-group">
-            <label for="quick-drive-id">Drive Folder ID</label>
-            <input type="text" id="quick-drive-id" class="input" placeholder="Filled by Sync">
+            <label for="quick-drive-id">Drive folder (full URL or ID)</label>
+            <input type="text" id="quick-drive-id" class="input" placeholder="https://drive.google.com/drive/folders/...">
           </div>
           <div id="quick-sync-summary" style="font-size:12px;color:#94a3b8;"></div>
         </div>
@@ -1679,6 +1679,7 @@
 
   <script src="../background/core/browser.js"></script>
   <script src="../core/model-catalog.js"></script>
+  <script src="../core/google-ids.js"></script>
   <script src="../core/config.js"></script>
   <script src="options-api-test.js"></script>
   <script src="../core/tree-renderer.js"></script>
