@@ -815,6 +815,7 @@
         '<button class="clip-toolbar-btn" id="btn-txt" title="Export TXT">TXT</button>' +
         '<button class="clip-toolbar-btn reset-btn" id="btn-reset" title="Reset all hotkeys and freezes to factory defaults">\u21BA Reset</button>' +
         '<button class="clip-toolbar-btn" id="btn-popout" title="Pop out clipboard viewer (undock)">\u2197 Pop Out</button>' +
+        '<button class="clip-toolbar-btn" id="btn-clip-logs" title="Show detailed clipboard capture logs">Logs</button>' +
       '</div>' +
       '<div class="clip-stats-bar"></div>' +
       '<div class="clip-list"></div>';
@@ -834,6 +835,29 @@
     if (popoutBtn) {
       popoutBtn.addEventListener('click', function () {
         B.runtime.sendMessage({ type: 'CLIPBOARD_POPOUT_OPEN' }).catch(function () {});
+      });
+    }
+    var logsBtn = container.querySelector('#btn-clip-logs');
+    if (logsBtn) {
+      logsBtn.addEventListener('click', function () {
+        B.runtime.sendMessage({ type: 'CLIPBOARD_GET_EVENT_LOG', payload: { limit: 40 } }).then(function (resp) {
+          var events = (resp && resp.events) || [];
+          var text = events.length
+            ? events.map(function (e) {
+                return '[' + (e.iso || '') + '] ' + (e.level || '') + ' ' + (e.event || '') + ' — ' + (e.detail || '') +
+                  (e.extra ? ' | ' + JSON.stringify(e.extra).slice(0, 180) : '');
+              }).join('\n')
+            : 'No clipboard events logged yet. Copy/paste or hover the DANMAN edge tab to generate logs.';
+          var w = window.open('', 'gpd-clip-logs', 'width=720,height=480');
+          if (w) {
+            w.document.write('<pre style="font:12px/1.4 Consolas,monospace;white-space:pre-wrap;padding:12px;background:#0f172a;color:#e2e8f0;">' +
+              text.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</pre>');
+          } else if (window.Toast) {
+            Toast.info('Clipboard log: ' + events.length + ' events (popup blocked)');
+          }
+        }).catch(function (err) {
+          if (window.Toast) Toast.error('Could not load clipboard logs: ' + (err.message || err));
+        });
       });
     }
 

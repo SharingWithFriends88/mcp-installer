@@ -287,6 +287,8 @@
     setVal('api-key-openai', keys.openai);
     setVal('api-key-gemini', keys.gemini);
     setVal('api-key-firecrawl', keys.firecrawl);
+    setVal('api-key-elevenlabs', keys.elevenlabs);
+    setVal('elevenlabs-voice-id', (c.elevenlabs && (c.elevenlabs.voice_id || c.elevenlabs.agent_id)) || '');
 
     // --- Model dropdowns (populate first, then set value) ---
     PROVIDERS.forEach(p => {
@@ -559,10 +561,23 @@
       case 'ai-config':
         merged.ai_provider = getRadioVal('primary-provider') || 'claude';
         merged.api_keys = {
-          claude: getVal('api-key-claude'),
-          openai: getVal('api-key-openai'),
-          gemini: getVal('api-key-gemini'),
-          firecrawl: getVal('api-key-firecrawl')
+          claude: getVal('api-key-claude') || (currentConfig.api_keys && currentConfig.api_keys.claude) || '',
+          openai: getVal('api-key-openai') || (currentConfig.api_keys && currentConfig.api_keys.openai) || '',
+          gemini: getVal('api-key-gemini') || (currentConfig.api_keys && currentConfig.api_keys.gemini) || '',
+          firecrawl: getVal('api-key-firecrawl') || (currentConfig.api_keys && currentConfig.api_keys.firecrawl) || '',
+          elevenlabs: getVal('api-key-elevenlabs') || (currentConfig.api_keys && currentConfig.api_keys.elevenlabs) || ''
+        };
+        // Empty password fields mean "keep existing"
+        ['claude', 'openai', 'gemini', 'firecrawl', 'elevenlabs'].forEach((k) => {
+          const elVal = getVal('api-key-' + (k === 'claude' ? 'claude' : k));
+          if (!String(elVal || '').trim() && currentConfig.api_keys && currentConfig.api_keys[k]) {
+            merged.api_keys[k] = currentConfig.api_keys[k];
+          }
+        });
+        merged.elevenlabs = {
+          voice_id: getVal('elevenlabs-voice-id') || '',
+          agent_id: getVal('elevenlabs-voice-id') || '',
+          model_id: (currentConfig.elevenlabs && currentConfig.elevenlabs.model_id) || 'eleven_multilingual_v2'
         };
         merged.ai_models = {};
         PROVIDERS.forEach(p => {
@@ -824,6 +839,17 @@
         });
       }
     });
+
+    // ElevenLabs reveal (no test endpoint)
+    const elReveal = $('btn-reveal-elevenlabs');
+    const elKey = $('api-key-elevenlabs');
+    if (elReveal && elKey) {
+      elReveal.addEventListener('click', () => {
+        const isPassword = elKey.type === 'password';
+        elKey.type = isPassword ? 'text' : 'password';
+        elReveal.textContent = isPassword ? 'Hide' : 'Show';
+      });
+    }
   }
 
   function setStatus(el, type, message) {

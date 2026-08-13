@@ -127,3 +127,66 @@ chrome.storage.session.get('danman_float_history').then(data => {
     messagesDiv.scrollTop = messagesDiv.scrollHeight;
   }
 }).catch(() => {});
+
+// Persistent float: mic STT + page sight toggle (with usage warning)
+(function () {
+  const micBtn = document.getElementById('mic-btn');
+  const pageSight = document.getElementById('page-sight');
+  let recognition = null;
+  let listening = false;
+
+  if (pageSight) {
+    pageSight.addEventListener('change', function () {
+      if (pageSight.checked) {
+        const ok = confirm('Enable continuous page sight?\n\nDANMAN will follow page navigations and may send page text to your AI provider. This can use many tokens. Continue?');
+        if (!ok) { pageSight.checked = false; return; }
+      }
+      chrome.runtime.sendMessage({
+        type: 'DANMAN_PAGE_WATCH_TOGGLE',
+        payload: { enabled: !!pageSight.checked }
+      }).catch(function () {});
+    });
+    chrome.storage.local.get('gpd_page_watch', function (r) {
+      if (r && r.gpd_page_watch && r.gpd_page_watch.enabled) pageSight.checked = true;
+    });
+  }
+
+  if (micBtn) {
+    micBtn.addEventListener('click', function () {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        addMessage('system', 'Speech recognition not supported here.');
+        return;
+      }
+      if (listening && recognition) {
+        recognition.stop();
+        listening = false;
+        micBtn.textContent = '\uD83C\uDF99';
+        return;
+      }
+      const ok = confirm('Enable speech-to-text?\n\nMicrophone audio will be processed via the browser speech engine when available.');
+      if (!ok) return;
+      recognition = new SR();
+      recognition.continuous = true;
+      recognition.interimResults = false;
+      recognition.onresult = function (ev) {
+        let t = '';
+        for (let i = ev.resultIndex; i < ev.results.length; i++) {
+          if (ev.results[i].isFinal) t += ev.results[i][0].transcript;
+        }
+        if (t) chatInput.value = (chatInput.value ? chatInput.value + ' ' : '') + t.trim();
+      };
+      recognition.onend = function () { listening = false; micBtn.textContent = '\uD83C\uDF99'; };
+      recognition.start();
+      listening = true;
+      micBtn.textContent = '\u23F9';
+    });
+  }
+
+  chrome.storage.onChanged.addListener(function (changes, area) {
+    if (area !== 'local' || !changes.gpd_page_watch_latest || !pageSight || !pageSight.checked) return;
+    const p = changes.gpd_page_watch_latest.newValue;
+    if (!p) return;
+    addMessage('system', 'Navigated: ' + (p.title || p.url || ''));
+  });
+})();

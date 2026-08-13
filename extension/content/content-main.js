@@ -76,18 +76,46 @@
   function clipPreview(text, max) {
     const t = (text || '').replace(/\s+/g, ' ').trim();
     if (!t) return '(empty)';
+    if (String(text || '').indexOf('data:image/') === 0) return '[image]';
     return t.length > (max || 48) ? t.slice(0, max || 48) + '…' : t;
+  }
+
+  function logClipboardEvent(level, event, detail, extra) {
+    try {
+      chrome.runtime.sendMessage({
+        type: 'CLIPBOARD_EVENT_LOG',
+        payload: {
+          level: level || 'info',
+          event: event || 'CLIPBOARD',
+          detail: String(detail || '').slice(0, 500),
+          extra: Object.assign({
+            url: location.href,
+            ts: new Date().toISOString()
+          }, extra || {})
+        }
+      }).catch(function () {});
+    } catch (_) {}
   }
 
   async function showHoverPanel() {
     if (hoverPanel || !triggerBtn) return;
     let slots = [];
     try {
+      // Force a global poll so hover always shows freshest OS clipboard (text + images)
+      try {
+        await chrome.runtime.sendMessage({ type: 'CLIPBOARD_FORCE_POLL', payload: { reason: 'hover-panel' } });
+      } catch (pollErr) {
+        logClipboardEvent('warn', 'HOVER_FORCE_POLL_FAIL', pollErr.message || String(pollErr));
+      }
       const resp = await chrome.runtime.sendMessage({ type: 'CLIPBOARD_LOAD' });
       const state = (resp && resp.state) || resp;
       slots = (state && state.slots) || [];
-    } catch (_) {
+      logClipboardEvent('info', 'HOVER_PANEL_OPEN', 'Loaded ' + slots.filter(function (s) { return s && s.content; }).length + ' filled slots', {
+        filled: slots.filter(function (s) { return s && s.content; }).length
+      });
+    } catch (err) {
       slots = [];
+      logClipboardEvent('error', 'HOVER_PANEL_LOAD_FAIL', err.message || String(err));
     }
 
     hoverPanel = document.createElement('div');
@@ -97,7 +125,7 @@
       right: '42px',
       top: '50%',
       transform: 'translateY(-50%)',
-      width: '280px',
+      width: '300px',
       maxHeight: '70vh',
       overflowY: 'auto',
       background: '#0f172a',
@@ -112,30 +140,64 @@
     });
 
     const title = document.createElement('div');
-    title.textContent = 'DANMAN — clips 1–10';
-    title.style.cssText = 'font-weight:700;color:#38bdf8;margin-bottom:6px;font-size:11px;letter-spacing:0.5px;';
+    title.textContent = 'DANMAN — global clips';
+    title.style.cssText = 'font-weight:700;color:#38bdf8;margin-bottom:4px;font-size:11px;letter-spacing:0.5px;';
     hoverPanel.appendChild(title);
 
-    for (let i = 0; i < 10; i++) {
-      const slot = slots[i] || {};
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.textContent = (i + 1) + '. ' + clipPreview(slot.content, 42);
-      btn.style.cssText = 'display:block;width:100%;text-align:left;margin:2px 0;padding:6px 8px;border:1px solid #1e293b;border-radius:6px;background:#1e293b;color:#e2e8f0;cursor:pointer;font-size:11px;';
-      btn.addEventListener('mouseenter', () => { btn.style.borderColor = '#38bdf8'; });
-      btn.addEventListener('mouseleave', () => { btn.style.borderColor = '#1e293b'; });
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        chrome.runtime.sendMessage({ type: 'CLIPBOARD_PASTE_TO_PAGE', payload: { slotIndex: i } });
-        cancelHoverPanel();
-      });
-      hoverPanel.appendChild(btn);
+    const sub = document.createElement('div');
+    sub.textContent = 'Live OS clipboard · text + images · synced across tabs';
+    sub.style.cssText = 'font-size:10px;color:#64748b;margin-bottom:8px;';
+    hoverPanel.appendChild(sub);
+
+    function renderSlots(list) {
+      const existing = hoverPanel.querySelectorAll('.gpd-hover-slot');
+      existing.forEach(function (n) { n.remove(); });
+      const after = hoverPanel.querySelector('.gpd-hover-actions');
+      for (let i = 0; i < 10; i++) {
+        const slot = list[i] || {};
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'gpd-hover-slot';
+        const isImg = slot.contentType === 'image' || String(slot.content || '').indexOf('data:image/') === 0;
+        if (isImg && slot.content) {
+          btn.innerHTML = '<span style="opacity:0.7;margin-right:6px;">' + (i + 1) + '.</span>' +
+            '<img src="" alt="clip" style="height:28px;width:auto;max-width:180px;vertical-align:middle;border-radius:3px;border:1px solid #334155;">';
+          btn.querySelector('img').src = slot.content;
+        } else {
+          btn.textContent = (i + 1) + '. ' + clipPreview(slot.content, 42);
+        }
+        btn.style.cssText = 'display:block;width:100%;text-align:left;margin:2px 0;padding:6px 8px;border:1px solid #1e293b;border-radius:6px;background:#1e293b;color:#e2e8f0;cursor:pointer;font-size:11px;overflow:hidden;';
+        btn.addEventListener('mouseenter', () => { btn.style.borderColor = '#38bdf8'; });
+        btn.addEventListener('mouseleave', () => { btn.style.borderColor = '#1e293b'; });
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          chrome.runtime.sendMessage({ type: 'CLIPBOARD_PASTE_TO_PAGE', payload: { slotIndex: i } });
+          logClipboardEvent('info', 'HOVER_PASTE_SLOT', 'Paste slot ' + (i + 1), { slot: i + 1, type: slot.contentType || 'text' });
+          cancelHoverPanel();
+        });
+        if (after) hoverPanel.insertBefore(btn, after);
+        else hoverPanel.appendChild(btn);
+      }
     }
 
+    renderSlots(slots);
+
     const actions = document.createElement('div');
+    actions.className = 'gpd-hover-actions';
     actions.style.cssText = 'margin-top:8px;padding-top:6px;border-top:1px solid #334155;display:flex;gap:6px;flex-wrap:wrap;';
     [
       { label: 'Open sidebar', fn: () => openSidebar() },
+      { label: 'Refresh clips', fn: async () => {
+          try {
+            await chrome.runtime.sendMessage({ type: 'CLIPBOARD_FORCE_POLL', payload: { reason: 'hover-refresh' } });
+            const resp = await chrome.runtime.sendMessage({ type: 'CLIPBOARD_LOAD' });
+            const state = (resp && resp.state) || resp;
+            renderSlots((state && state.slots) || []);
+            logClipboardEvent('info', 'HOVER_REFRESH', 'Manual refresh');
+          } catch (e) {
+            logClipboardEvent('error', 'HOVER_REFRESH_FAIL', e.message || String(e));
+          }
+        } },
       { label: 'Record pick', fn: () => chrome.runtime.sendMessage({ type: 'CONTEXT_MACRO_RECORD_PICK' }) },
       { label: 'Macro run', fn: () => chrome.runtime.sendMessage({ type: 'MACRO_RUN', payload: {} }) },
       { label: 'Pause', fn: () => chrome.runtime.sendMessage({ type: 'MACRO_PAUSE' }) }
@@ -144,7 +206,7 @@
       b.type = 'button';
       b.textContent = a.label;
       b.style.cssText = 'padding:4px 8px;font-size:10px;border-radius:5px;border:1px solid #475569;background:#334155;color:#f8fafc;cursor:pointer;';
-      b.addEventListener('click', (e) => { e.stopPropagation(); a.fn(); cancelHoverPanel(); });
+      b.addEventListener('click', (e) => { e.stopPropagation(); a.fn(); if (a.label !== 'Refresh clips') cancelHoverPanel(); });
       actions.appendChild(b);
     });
     hoverPanel.appendChild(actions);
@@ -152,6 +214,16 @@
     hoverPanel.addEventListener('mouseenter', () => { if (hoverPanelTimer) clearTimeout(hoverPanelTimer); });
     hoverPanel.addEventListener('mouseleave', cancelHoverPanel);
     document.body.appendChild(hoverPanel);
+
+    // Live sync while open
+    try {
+      chrome.storage.onChanged.addListener(function hoverClipSync(changes, area) {
+        if (!hoverPanel || area !== 'local' || !changes.gpd_clipboard_state) return;
+        const nv = changes.gpd_clipboard_state.newValue;
+        const remoteSlots = (nv && nv.state && nv.state.slots) || (nv && nv.slots) || [];
+        renderSlots(remoteSlots);
+      });
+    } catch (_) {}
   }
 
   // ============================================================
@@ -164,7 +236,7 @@
     container.id = 'gpd-sidebar-container';
     Object.assign(container.style, {
       position: 'fixed', right: SIDEBAR_HIDDEN_RIGHT + 'px', top: '0',
-      width: SIDEBAR_WIDTH + 'px', height: '100vh',
+      width: SIDEBAR_WIDTH + 'px', minWidth: SIDEBAR_WIDTH + 'px', height: '100vh',
       zIndex: '2147483647',
       transition: 'right 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
       boxShadow: '-5px 0 30px rgba(0,0,0,0.5)'
@@ -182,11 +254,25 @@
     document.body.appendChild(container);
   }
 
+  function restoreSidebarWidth() {
+    const container = document.getElementById('gpd-sidebar-container');
+    if (!container) return;
+    sidebarMinimized = false;
+    container.style.width = SIDEBAR_WIDTH + 'px';
+    container.style.minWidth = SIDEBAR_WIDTH + 'px';
+    if (sidebarFrame) {
+      sidebarFrame.style.width = '100%';
+      sidebarFrame.style.minWidth = '100%';
+    }
+  }
+
   function openSidebar(targetTab) {
     if (!sidebarFrame) createSidebar();
     const container = document.getElementById('gpd-sidebar-container');
     if (!container) return;
 
+    // Always expand to full width — minimize used to leave width at 40px
+    restoreSidebarWidth();
     sidebarOpen = true;
     container.style.right = '0';
     if (triggerBtn) triggerBtn.style.right = TRIGGER_OPEN_OFFSET + 'px';
@@ -209,7 +295,14 @@
     }
 
     sidebarOpen = !sidebarOpen;
-    container.style.right = sidebarOpen ? '0' : (SIDEBAR_HIDDEN_RIGHT + 'px');
+    if (sidebarOpen) {
+      restoreSidebarWidth();
+      container.style.right = '0';
+    } else {
+      // Closing must also clear minimized width so next open is full-size
+      restoreSidebarWidth();
+      container.style.right = SIDEBAR_HIDDEN_RIGHT + 'px';
+    }
     if (triggerBtn) {
       triggerBtn.style.right = sidebarOpen ? (TRIGGER_OPEN_OFFSET + 'px') : '0';
     }
@@ -225,9 +318,16 @@
     const container = document.getElementById('gpd-sidebar-container');
     if (!container) return;
     sidebarMinimized = !sidebarMinimized;
-    container.style.width = sidebarMinimized ? '40px' : '420px';
+    if (sidebarMinimized) {
+      container.style.width = '40px';
+      container.style.minWidth = '40px';
+    } else {
+      restoreSidebarWidth();
+    }
     if (triggerBtn) {
-      triggerBtn.style.right = sidebarOpen ? (sidebarMinimized ? '40px' : '420px') : '0';
+      triggerBtn.style.right = sidebarOpen
+        ? (sidebarMinimized ? '40px' : (TRIGGER_OPEN_OFFSET + 'px'))
+        : '0';
     }
   }
 
@@ -238,7 +338,7 @@
     if (!container || _pickHidden) return;
     _pickHidden = true;
     container.style.transition = 'right 0.2s ease';
-    container.style.right = '-440px';
+    container.style.right = SIDEBAR_HIDDEN_RIGHT + 'px';
     if (triggerBtn) triggerBtn.style.opacity = '0.4';
   }
   function _sidebarPickRestore() {
@@ -246,8 +346,12 @@
     if (!container || !_pickHidden) return;
     _pickHidden = false;
     container.style.transition = 'right 0.2s ease';
-    container.style.right = sidebarOpen ? '0' : (-440) + 'px';
-    if (sidebarOpen) container.style.right = '0';
+    if (sidebarOpen) {
+      restoreSidebarWidth();
+      container.style.right = '0';
+    } else {
+      container.style.right = SIDEBAR_HIDDEN_RIGHT + 'px';
+    }
     if (triggerBtn) triggerBtn.style.opacity = '1';
   }
 
@@ -952,7 +1056,49 @@
   function init() {
     createTriggerButton();
     checkEmailContext();
+    initPageWatch();
     console.log('[DANMAN] Content script initialized');
+  }
+
+  // Continuous page sight — when enabled, notify sidebar/SW on navigation
+  function initPageWatch() {
+    var lastUrl = location.href;
+    function snapshot() {
+      try {
+        return {
+          url: location.href,
+          title: document.title || '',
+          text: (document.body && document.body.innerText || '').slice(0, 4000),
+          ts: Date.now()
+        };
+      } catch (_) {
+        return { url: location.href, title: '', text: '', ts: Date.now() };
+      }
+    }
+    function maybeEmit() {
+      chrome.storage.local.get('gpd_page_watch', function (r) {
+        var watch = r && r.gpd_page_watch;
+        if (!watch || !watch.enabled) return;
+        var payload = snapshot();
+        chrome.runtime.sendMessage({
+          type: 'LOG_ACTION',
+          payload: { action: 'PAGE_WATCH', detail: payload.title || payload.url, data: { url: payload.url, chars: payload.text.length } }
+        }).catch(function () {});
+        chrome.storage.local.set({ gpd_page_watch_latest: payload });
+        if (sidebarFrame && sidebarFrame.contentWindow) {
+          sidebarFrame.contentWindow.postMessage({ type: 'DANMAN_PAGE_WATCH', payload: payload }, '*');
+        }
+      });
+    }
+    setInterval(function () {
+      if (location.href !== lastUrl) {
+        lastUrl = location.href;
+        setTimeout(maybeEmit, 800);
+      }
+    }, 1000);
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) maybeEmit();
+    });
   }
 })();
 
