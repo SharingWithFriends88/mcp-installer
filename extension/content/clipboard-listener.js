@@ -627,6 +627,7 @@
     try {
       document.addEventListener('copy', handleClipboardEvent);
       document.addEventListener('cut', handleClipboardEvent);
+      // AHK / system paste often never fires copy — capture paste payloads too
       document.addEventListener('paste', handleClipboardEvent);
       document.addEventListener('keydown', handleHotkey, true);
       setupMessageListener();
@@ -640,6 +641,8 @@
     }
   }
 
+  // Global poll so AHK clipboard writes sync across tabs even without copy events
+  // (text + images via pollSystemClipboard)
   function startGlobalClipboardPoll() {
     if (globalPollId) return;
     globalPollId = setInterval(function () {
