@@ -2700,6 +2700,19 @@ async function handleClipboardNewCapture(payload, sender) {
     // Save
     await chrome.storage.local.set({ gpd_clipboard_state: { state } });
     refreshDanmanContextMenus().catch(() => {});
+    try {
+      await handleClipboardEventLog({
+        level: 'info',
+        event: 'CAPTURE_OK',
+        detail: 'Stored ' + newType + ' into slot 1',
+        extra: {
+          contentType: newType,
+          via: payload && payload.via,
+          chars: typeof newContent === 'string' ? newContent.length : 0,
+          sourceUrl: newUrl
+        }
+      }, sender);
+    } catch (_) {}
 
     // Broadcast to ALL tabs so every sidebar instance updates
     const tabs = await chrome.tabs.query({});
