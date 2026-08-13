@@ -405,17 +405,17 @@
     <div class="danman-header">
       <div class="danman-header-left">
         <div class="tab-title">&#9889; DANMAN Chat</div>
-        <div class="tab-desc">AI-powered page analysis <span id="danman-memory-badge" style="display:none;background:rgba(34,197,94,0.15);color:#22c55e;padding:1px 6px;border-radius:8px;font-size:10px;margin-left:4px;">Memory Active</span></div>
+        <div class="tab-desc">Multimodal AI · voice · page sight <span id="danman-memory-badge" style="display:none;background:rgba(34,197,94,0.15);color:#22c55e;padding:1px 6px;border-radius:8px;font-size:10px;margin-left:4px;">Memory Active</span></div>
       </div>
       <button id="danman-copy-reply" style="padding:4px 10px;background:#1e3a5f;color:#38bdf8;border:none;border-radius:4px;font-size:11px;cursor:pointer;" title="Copy DANMAN's last reply to clipboard">&#128203; Copy Reply</button>
-      <button id="danman-popout" style="padding:4px 10px;background:#334155;color:#e2e8f0;border:none;border-radius:4px;font-size:11px;cursor:pointer;" title="Pop out chat">Pop Out</button>
+      <button id="danman-popout" style="padding:4px 10px;background:#334155;color:#e2e8f0;border:none;border-radius:4px;font-size:11px;cursor:pointer;" title="Pop out persistent voice/chat window">Pop Out</button>
       <button class="danman-clear-btn" id="danman-clear-btn">Clear chat</button>
     </div>
 
     <div class="danman-messages" id="danman-messages">
       <div class="danman-empty" id="danman-empty">
         <div class="icon">&#9889;</div>
-        <div class="message">Ask DANMAN to analyze this page,<br>extract data, or answer questions.</div>
+        <div class="message">Ask DANMAN to analyze this page,<br>extract data, or answer questions.<br><span style="font-size:11px;color:#64748b;">Enable voice / page-watch with the toggles below (usage warnings apply).</span></div>
       </div>
     </div>
 
@@ -424,6 +424,23 @@
         <button class="danman-quick-btn" data-prompt="Summarize this page in a few bullet points">Summarize page</button>
         <button class="danman-quick-btn" data-prompt="Extract all structured data from this page (names, emails, phones, addresses, prices, dates)">Extract data</button>
         <button class="danman-quick-btn" data-prompt="Find all contact information on this page (emails, phone numbers, social links)">Find contacts</button>
+        <button class="danman-quick-btn" data-prompt="Suggest a browser automation or macro for the task I am trying to do on this page">Suggest macro</button>
+      </div>
+      <div class="danman-modes" style="display:flex;flex-wrap:wrap;gap:8px 12px;margin-bottom:8px;font-size:11px;color:#94a3b8;">
+        <label style="display:flex;align-items:center;gap:4px;" title="Typewriter / streaming reply reveal"><input type="checkbox" id="danman-stream-check"> Stream reply</label>
+        <label style="display:flex;align-items:center;gap:4px;" title="Read every page you navigate (high token use)"><input type="checkbox" id="danman-watch-check"> Page sight</label>
+        <label style="display:flex;align-items:center;gap:4px;"><input type="checkbox" id="danman-tts-check"> Speak replies</label>
+        <select id="danman-persona" style="background:#0f172a;border:1px solid #334155;color:#e2e8f0;border-radius:6px;padding:2px 6px;font-size:11px;"></select>
+      </div>
+      <div class="danman-voice-row" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
+        <button class="btn btn-sm btn-secondary" id="danman-mic-btn" title="Hold / click to dictate">&#127908; Mic</button>
+        <button class="btn btn-sm btn-secondary" id="danman-video-btn" title="Attach video for analysis">&#127909; Video</button>
+        <input type="file" id="danman-video-input" accept="video/*,audio/*" style="display:none;">
+        <span id="danman-voice-status" class="text-xs text-muted" style="font-size:10px;color:#64748b;"></span>
+      </div>
+      <div class="danman-eleven" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px;">
+        <input type="password" id="danman-eleven-key" placeholder="ElevenLabs API key (optional)" style="background:#0f172a;border:1px solid #334155;border-radius:6px;color:#e2e8f0;padding:5px 8px;font-size:11px;">
+        <input type="text" id="danman-eleven-agent" placeholder="ElevenLabs voice/agent ID" style="background:#0f172a;border:1px solid #334155;border-radius:6px;color:#e2e8f0;padding:5px 8px;font-size:11px;">
       </div>
       <div class="danman-input-row">
         <button class="danman-attach-btn" id="danman-attach-btn" title="Attach files — zips (recursive), audio (transcribed), PDF, text, docs">&#128206;</button>
@@ -705,6 +722,55 @@
   textarea.addEventListener('input', autoResize);
 
   // ── Send message ───────────────────────────────────────────
+  async function streamReveal(el, fullText) {
+    const streamOn = document.getElementById('danman-stream-check');
+    if (!streamOn || !streamOn.checked || !el) {
+      el.innerHTML = renderMarkdown(fullText);
+      return;
+    }
+    el.innerHTML = '';
+    let i = 0;
+    const step = Math.max(1, Math.floor(fullText.length / 80));
+    await new Promise(function (resolve) {
+      function tick() {
+        i = Math.min(fullText.length, i + step);
+        el.innerHTML = renderMarkdown(fullText.slice(0, i)) + (i < fullText.length ? '<span style="opacity:0.5;">▍</span>' : '');
+        scrollToBottom();
+        if (i < fullText.length) requestAnimationFrame(tick);
+        else resolve();
+      }
+      tick();
+    });
+  }
+
+  async function speakText(text) {
+    const ttsOn = document.getElementById('danman-tts-check');
+    if (!ttsOn || !ttsOn.checked || !text) return;
+    const elevenKey = (document.getElementById('danman-eleven-key') || {}).value || '';
+    const elevenAgent = (document.getElementById('danman-eleven-agent') || {}).value || '';
+    if (elevenKey) {
+      try {
+        const r = await window.sendToBackground('ELEVENLABS_TTS', {
+          apiKey: elevenKey,
+          voiceId: elevenAgent,
+          text: text.slice(0, 1200)
+        });
+        if (r && r.success && r.dataBase64) {
+          const audio = new Audio('data:' + (r.mime || 'audio/mpeg') + ';base64,' + r.dataBase64);
+          audio.play().catch(function () {});
+          return;
+        }
+      } catch (_) {}
+    }
+    try {
+      if (!window.speechSynthesis) return;
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(String(text).slice(0, 1200));
+      u.rate = 1.05;
+      window.speechSynthesis.speak(u);
+    } catch (_) {}
+  }
+
   async function sendMessage(text) {
     const readyAtts = attachments.filter((a) => a.status === 'ready');
     if ((!text || !text.trim()) && !readyAtts.length) return;
@@ -744,25 +810,48 @@
     scrollToBottom();
 
     try {
+      const personaSel = document.getElementById('danman-persona');
+      const personaId = personaSel ? personaSel.value : 'auto';
+      const personaSys = (typeof GPD_DanmanPersonas !== 'undefined')
+        ? GPD_DanmanPersonas.systemFor(personaId)
+        : '';
       const result = await window.sendToBackground('DANMAN_CHAT', {
         message,
         includeContext: contextCheck.checked,
         includeMemory: memoryCheck ? memoryCheck.checked : false,
         attachmentContext,
-        bridgeRag: bridgeCheck ? bridgeCheck.checked : false
+        bridgeRag: bridgeCheck ? bridgeCheck.checked : false,
+        persona: personaId,
+        systemOverride: personaSys,
+        streaming: !!(document.getElementById('danman-stream-check') || {}).checked
       });
 
       // Remove loading indicator
       const indicator = document.getElementById('danman-loading-indicator');
       if (indicator) indicator.remove();
 
-      // Add assistant response
+      const replyText = (result && result.response) ? result.response : 'No response received.';
       const assistantMsg = {
         role: 'assistant',
-        content: (result && result.response) ? result.response : 'No response received.',
+        content: replyText,
         timestamp: Date.now()
       };
+      // Append then stream-reveal the bubble body
       appendMessage(assistantMsg);
+      const bubbles = messagesEl.querySelectorAll('.danman-msg.assistant .danman-bubble');
+      const lastBubble = bubbles[bubbles.length - 1];
+      if (lastBubble) {
+        // strip timestamp child temporarily for streaming
+        const timeEl = lastBubble.querySelector('.msg-time');
+        await streamReveal(lastBubble, replyText);
+        if (timeEl) lastBubble.appendChild(timeEl);
+      }
+      await speakText(replyText);
+      try {
+        if (typeof GPD_ProgressiveLearn !== 'undefined' && GPD_ProgressiveLearn.record) {
+          GPD_ProgressiveLearn.record('chat:send', personaId);
+        }
+      } catch (_) {}
 
     } catch (err) {
       // Remove loading indicator
@@ -969,5 +1058,184 @@
     checkMemoryStatus();
   }
 
-  console.log('[DANMAN] DANMAN chat tab loaded');
+  // ── Multimodal / personas / usage guards ───────────────────
+  (function initMultimodalControls() {
+    const personaSel = document.getElementById('danman-persona');
+    if (personaSel && typeof GPD_DanmanPersonas !== 'undefined') {
+      GPD_DanmanPersonas.list.forEach(function (p) {
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = p.label;
+        personaSel.appendChild(opt);
+      });
+    }
+
+    const guard = (typeof GPD_UsageGuard !== 'undefined') ? GPD_UsageGuard : null;
+    if (guard) {
+      guard.bindToggle(document.getElementById('danman-stream-check'), 'stream');
+      guard.bindToggle(document.getElementById('danman-watch-check'), 'page_watch', function (on) {
+        window.sendToBackground('DANMAN_PAGE_WATCH_TOGGLE', { enabled: on }).catch(function () {});
+        const st = document.getElementById('danman-voice-status');
+        if (st) st.textContent = on ? 'Page sight ON — context follows navigation' : '';
+      });
+      guard.bindToggle(document.getElementById('danman-tts-check'), 'tts_elevenlabs');
+      // Re-bind expensive context toggles with warnings
+      if (contextCheck) {
+        contextCheck.addEventListener('change', function () {
+          if (contextCheck.checked && guard && !guard.confirmMode('include_context')) {
+            contextCheck.checked = false;
+            includeContext = false;
+            return;
+          }
+          includeContext = contextCheck.checked;
+        }, true);
+      }
+      if (bridgeCheck) {
+        bridgeCheck.addEventListener('change', function (e) {
+          if (bridgeCheck.checked && guard && !guard.confirmMode('bridge_rag')) {
+            e.stopImmediatePropagation();
+            bridgeCheck.checked = false;
+          }
+        }, true);
+      }
+      if (memoryCheck) {
+        memoryCheck.addEventListener('change', function (e) {
+          if (memoryCheck.checked && guard && !guard.confirmMode('include_memory')) {
+            e.stopImmediatePropagation();
+            memoryCheck.checked = false;
+          }
+        }, true);
+      }
+    }
+
+    // Load saved ElevenLabs + chat prefs
+    window.sendToBackground('CONFIG_LOAD', {}).then(function (cfg) {
+      if (!cfg) return;
+      const ek = document.getElementById('danman-eleven-key');
+      const ea = document.getElementById('danman-eleven-agent');
+      if (ek && cfg.api_keys && cfg.api_keys.elevenlabs) {
+        ek.placeholder = '•••• ElevenLabs key saved — leave blank to keep';
+      }
+      if (ea && cfg.elevenlabs) {
+        ea.value = cfg.elevenlabs.voice_id || cfg.elevenlabs.agent_id || '';
+      }
+      if (personaSel && cfg.danman_chat && cfg.danman_chat.persona) {
+        personaSel.value = cfg.danman_chat.persona;
+      }
+    }).catch(function () {});
+
+    function saveElevenPrefs() {
+      const ek = (document.getElementById('danman-eleven-key') || {}).value || '';
+      const ea = (document.getElementById('danman-eleven-agent') || {}).value || '';
+      const persona = (document.getElementById('danman-persona') || {}).value || 'auto';
+      const payload = {
+        danman_chat: {
+          streaming: !!(document.getElementById('danman-stream-check') || {}).checked,
+          page_watch: !!(document.getElementById('danman-watch-check') || {}).checked,
+          tts: !!(document.getElementById('danman-tts-check') || {}).checked,
+          persona: persona
+        },
+        elevenlabs: { voice_id: ea, agent_id: ea }
+      };
+      if (ek.trim()) payload.api_keys = { elevenlabs: ek.trim() };
+      window.sendToBackground('CONFIG_SAVE', payload).catch(function () {});
+    }
+    ['danman-eleven-key', 'danman-eleven-agent', 'danman-persona'].forEach(function (id) {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('change', saveElevenPrefs);
+    });
+
+    // Speech-to-text (Web Speech API)
+    const micBtn = document.getElementById('danman-mic-btn');
+    const voiceStatus = document.getElementById('danman-voice-status');
+    let recognition = null;
+    let listening = false;
+    if (micBtn) {
+      micBtn.addEventListener('click', function () {
+        if (guard && !listening && !guard.confirmMode('stt')) return;
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SR) {
+          if (window.Toast) Toast.warning('Speech recognition not supported in this browser');
+          return;
+        }
+        if (listening && recognition) {
+          recognition.stop();
+          listening = false;
+          micBtn.textContent = '🎤 Mic';
+          if (voiceStatus) voiceStatus.textContent = '';
+          return;
+        }
+        recognition = new SR();
+        recognition.continuous = true;
+        recognition.interimResults = true;
+        recognition.lang = 'en-US';
+        recognition.onresult = function (ev) {
+          let finalText = '';
+          for (let i = ev.resultIndex; i < ev.results.length; i++) {
+            if (ev.results[i].isFinal) finalText += ev.results[i][0].transcript;
+          }
+          if (finalText) {
+            textarea.value = (textarea.value ? textarea.value + ' ' : '') + finalText.trim();
+            autoResize();
+          }
+        };
+        recognition.onerror = function (ev) {
+          if (voiceStatus) voiceStatus.textContent = 'STT error: ' + (ev.error || 'unknown');
+          listening = false;
+          micBtn.textContent = '🎤 Mic';
+        };
+        recognition.onend = function () {
+          listening = false;
+          micBtn.textContent = '🎤 Mic';
+        };
+        recognition.start();
+        listening = true;
+        micBtn.textContent = '⏹ Stop';
+        if (voiceStatus) voiceStatus.textContent = 'Listening…';
+      });
+    }
+
+    // Video / audio analyze
+    const videoBtn = document.getElementById('danman-video-btn');
+    const videoInput = document.getElementById('danman-video-input');
+    if (videoBtn && videoInput) {
+      videoBtn.addEventListener('click', function () {
+        if (guard && !guard.confirmMode('video_analyze')) return;
+        videoInput.click();
+      });
+      videoInput.addEventListener('change', async function () {
+        const file = videoInput.files && videoInput.files[0];
+        videoInput.value = '';
+        if (!file) return;
+        if (voiceStatus) voiceStatus.textContent = 'Ingesting ' + file.name + '…';
+        try {
+          if (window.DMS_Ingest && window.DMS_Ingest.ingestFiles) {
+            await ingestFiles([file]);
+            if (voiceStatus) voiceStatus.textContent = 'Ready — ask about the media or send';
+          } else {
+            // Fallback: attach as data URL note
+            const reader = new FileReader();
+            reader.onload = function () {
+              sendMessage('Analyze this media file (' + file.name + ', ' + file.type + '). Transcribe speech if audio is present and summarize key visual events if video.');
+            };
+            reader.readAsDataURL(file);
+          }
+        } catch (e) {
+          if (voiceStatus) voiceStatus.textContent = 'Media ingest failed: ' + (e.message || e);
+        }
+      });
+    }
+
+    // Pop out with usage warning for persistent voice session
+    if (popoutBtn) {
+      popoutBtn.addEventListener('click', function (e) {
+        if (guard && !guard.confirmMode('voice_session')) {
+          e.stopImmediatePropagation();
+          e.preventDefault();
+        }
+      }, true);
+    }
+  })();
+
+  console.log('[DANMAN] DANMAN chat tab loaded (multimodal v7.7.0)');
 })();

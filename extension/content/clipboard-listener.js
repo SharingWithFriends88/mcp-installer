@@ -471,6 +471,14 @@
             sendResponse({ success: true });
             return false;
           }
+
+          // === FORCE POLL (hover panel / SW) ===
+          if (message.type === 'CLIPBOARD_FORCE_POLL') {
+            pollSystemClipboard((message.payload && message.payload.reason) || 'force-poll')
+              .then(function (r) { sendResponse(r || { ok: true }); })
+              .catch(function (e) { sendResponse({ ok: false, error: e.message || String(e) }); });
+            return true;
+          }
         } catch (err) {
           console.error('[DANMAN Clipboard] runtime.onMessage error:', err);
         }
@@ -485,6 +493,136 @@
   // INITIALIZATION
   // ============================================================================
 
+  function logClip(level, event, detail, extra) {
+    try {
+      sendToServiceWorker({
+        type: 'CLIPBOARD_EVENT_LOG',
+        payload: {
+          level: level || 'info',
+          event: event || 'CLIPBOARD',
+          detail: String(detail || '').slice(0, 800),
+          extra: Object.assign({
+            url: window.location.href,
+            ts: new Date().toISOString(),
+            hidden: !!document.hidden,
+            hasFocus: !!document.hasFocus()
+          }, extra || {})
+        }
+      });
+    } catch (_) {}
+  }
+
+  function blobToDataUrlLocal(blob) {
+    return new Promise(function (resolve, reject) {
+      var r = new FileReader();
+      r.onload = function () { resolve(r.result); };
+      r.onerror = reject;
+      r.readAsDataURL(blob);
+    });
+  }
+
+  var lastPolledText = '';
+  var globalPollId = null;
+
+  async function pollSystemClipboard(reason) {
+    var via = reason || 'global-poll';
+    try {
+      if (!navigator.clipboard) {
+        logClip('warn', 'POLL_NO_API', 'navigator.clipboard unavailable', { via: via });
+        return { ok: false, error: 'no_clipboard_api' };
+      }
+
+      if (navigator.clipboard.read) {
+        try {
+          var items = await navigator.clipboard.read();
+          for (var i = 0; i < items.length; i++) {
+            var item = items[i];
+            var types = item.types || [];
+            for (var t = 0; t < types.length; t++) {
+              if (String(types[t]).indexOf('image/') === 0) {
+                var blob = await item.getType(types[t]);
+                var dataUrl = await blobToDataUrlLocal(blob);
+                if (dataUrl && dataUrl !== lastPolledText) {
+                  lastPolledText = dataUrl;
+                  var imgMsg = {
+                    type: 'GPD_CLIPBOARD_CAPTURE',
+                    content: dataUrl,
+                    contentType: 'image',
+                    mime: types[t],
+                    timestamp: new Date().toISOString(),
+                    sourceUrl: window.location.href,
+                    via: via
+                  };
+                  sendToSidebar(imgMsg);
+                  sendToServiceWorker({ type: 'CLIPBOARD_NEW_CAPTURE', payload: imgMsg });
+                  logClip('info', 'POLL_IMAGE', 'Captured image from OS clipboard', {
+                    via: via, mime: types[t], bytes: blob.size || 0
+                  });
+                  return { ok: true, contentType: 'image' };
+                }
+              }
+            }
+            if (types.indexOf('text/plain') >= 0) {
+              var textBlob = await item.getType('text/plain');
+              var text = await textBlob.text();
+              if (text && text.trim() && text !== lastPolledText) {
+                lastPolledText = text;
+                var textMsg = {
+                  type: 'GPD_CLIPBOARD_CAPTURE',
+                  content: text,
+                  contentType: 'text',
+                  timestamp: new Date().toISOString(),
+                  sourceUrl: window.location.href,
+                  via: via
+                };
+                sendToSidebar(textMsg);
+                sendToServiceWorker({ type: 'CLIPBOARD_NEW_CAPTURE', payload: textMsg });
+                logClip('info', 'POLL_TEXT', 'Captured text (' + text.length + ' chars)', {
+                  via: via, chars: text.length
+                });
+                return { ok: true, contentType: 'text', chars: text.length };
+              }
+            }
+          }
+          return { ok: true, deduplicated: true };
+        } catch (readErr) {
+          logClip('warn', 'POLL_READ_FAIL', readErr.message || String(readErr), {
+            via: via, fallback: 'readText'
+          });
+        }
+      }
+
+      if (!navigator.clipboard.readText) {
+        logClip('warn', 'POLL_NO_READTEXT', 'readText unavailable', { via: via });
+        return { ok: false, error: 'no_readText' };
+      }
+      var plain = await navigator.clipboard.readText();
+      if (!plain || !plain.trim() || plain === lastPolledText) {
+        return { ok: true, deduplicated: true };
+      }
+      lastPolledText = plain;
+      var msg = {
+        type: 'GPD_CLIPBOARD_CAPTURE',
+        content: plain,
+        contentType: 'text',
+        timestamp: new Date().toISOString(),
+        sourceUrl: window.location.href,
+        via: via
+      };
+      sendToSidebar(msg);
+      sendToServiceWorker({ type: 'CLIPBOARD_NEW_CAPTURE', payload: msg });
+      logClip('info', 'POLL_TEXT', 'Captured text via readText (' + plain.length + ' chars)', {
+        via: via, chars: plain.length
+      });
+      return { ok: true, contentType: 'text', chars: plain.length };
+    } catch (err) {
+      logClip('error', 'POLL_EXCEPTION', err.message || String(err), {
+        via: via, name: err.name || ''
+      });
+      return { ok: false, error: err.message || String(err) };
+    }
+  }
+
   function initialize() {
     try {
       document.addEventListener('copy', handleClipboardEvent);
@@ -495,37 +633,21 @@
       setupMessageListener();
       loadNumpadModeState();
       startGlobalClipboardPoll();
-      console.log('[DANMAN] Clipboard listener v7.6.0 initialized (paste + global poll + hotkeys)');
+      logClip('info', 'LISTENER_INIT', 'Clipboard listener v7.7.0 ready');
+      console.log('[DANMAN] Clipboard listener v7.7.0 initialized (images + paste + global poll + logs)');
     } catch (err) {
       console.error('[DANMAN] Clipboard listener init error:', err);
+      logClip('error', 'LISTENER_INIT_FAIL', err.message || String(err));
     }
   }
 
   // Global poll so AHK clipboard writes sync across tabs even without copy events
-  var lastPolledText = '';
-  var globalPollId = null;
+  // (text + images via pollSystemClipboard)
   function startGlobalClipboardPoll() {
     if (globalPollId) return;
-    globalPollId = setInterval(async function () {
-      try {
-        if (document.hidden) return;
-        if (!navigator.clipboard || !navigator.clipboard.readText) return;
-        var text = await navigator.clipboard.readText();
-        if (!text || !text.trim() || text === lastPolledText) return;
-        lastPolledText = text;
-        var msg = {
-          type: 'GPD_CLIPBOARD_CAPTURE',
-          content: text,
-          contentType: 'text',
-          timestamp: new Date().toISOString(),
-          sourceUrl: window.location.href,
-          via: 'global-poll'
-        };
-        sendToSidebar(msg);
-        sendToServiceWorker({ type: 'CLIPBOARD_NEW_CAPTURE', payload: msg });
-      } catch (_) {
-        // Permission / focus restrictions — ignore
-      }
+    globalPollId = setInterval(function () {
+      if (document.hidden) return;
+      pollSystemClipboard('global-poll');
     }, 2000);
   }
 
@@ -535,4 +657,4 @@
     initialize();
   }
 })();
-// END: content/clipboard-listener.js — DANMAN Clipboard Listener v6.9.0
+// END: content/clipboard-listener.js — DANMAN Clipboard Listener v7.7.0

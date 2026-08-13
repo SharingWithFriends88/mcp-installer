@@ -37,7 +37,21 @@ const DEFAULT_CONFIG = {
     claude: '',
     gemini: '',
     openai: '',
-    firecrawl: ''
+    firecrawl: '',
+    elevenlabs: ''
+  },
+  elevenlabs: {
+    voice_id: '',
+    agent_id: '',
+    model_id: 'eleven_multilingual_v2'
+  },
+  danman_chat: {
+    streaming: false,
+    page_watch: false,
+    tts: false,
+    tts_provider: 'browser', // browser | elevenlabs
+    stt: false,
+    persona: 'auto'
   },
   ai_models: {
     claude: 'claude-sonnet-5',

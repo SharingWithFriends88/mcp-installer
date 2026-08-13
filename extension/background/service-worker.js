@@ -331,6 +331,12 @@ async function handleMessage(msg, sender) {
     case 'CLIPBOARD_POPOUT_DOCK': return closeClipboardPopoutWindow();
     case 'CLIPBOARD_POPOUT_PIN': return handleClipboardPopoutPin(payload);
     case 'CLIPBOARD_POPOUT_FOCUS': return focusClipboardPopoutWindow();
+    case 'CLIPBOARD_EVENT_LOG': return handleClipboardEventLog(payload, sender);
+    case 'CLIPBOARD_FORCE_POLL': return handleClipboardForcePoll(payload, sender);
+    case 'CLIPBOARD_GET_EVENT_LOG': return handleClipboardGetEventLog(payload);
+    case 'DANMAN_USAGE_CONFIRM': return { ok: true }; // logged client-side; reserved
+    case 'ELEVENLABS_TTS': return handleElevenLabsTts(payload);
+    case 'DANMAN_PAGE_WATCH_TOGGLE': return handleDanmanPageWatchToggle(payload, sender);
 
     // === MEMORY SYSTEM ===
     case 'MEMORY_LOAD_CONFIG': return MemoryManager.loadMemoryConfig();
@@ -1076,6 +1082,14 @@ async function handleDanmanChat(payload) {
 
   // Add current message
   messages.push({ role: 'user', content: message });
+
+  // Persona / system override from DANMAN multimodal UI
+  if (payload && payload.systemOverride) {
+    messages[0] = {
+      role: 'system',
+      content: String(payload.systemOverride) + '\n\n' + (messages[0] && messages[0].content ? messages[0].content : DANMAN_SYSTEM_PROMPT)
+    };
+  }
 
   // Call AI
   await Logger.log('DANMAN_CHAT', `User: ${Utils.truncate(message, 100)}`);
@@ -2686,6 +2700,19 @@ async function handleClipboardNewCapture(payload, sender) {
     // Save
     await chrome.storage.local.set({ gpd_clipboard_state: { state } });
     refreshDanmanContextMenus().catch(() => {});
+    try {
+      await handleClipboardEventLog({
+        level: 'info',
+        event: 'CAPTURE_OK',
+        detail: 'Stored ' + newType + ' into slot 1',
+        extra: {
+          contentType: newType,
+          via: payload && payload.via,
+          chars: typeof newContent === 'string' ? newContent.length : 0,
+          sourceUrl: newUrl
+        }
+      }, sender);
+    } catch (_) {}
 
     // Broadcast to ALL tabs so every sidebar instance updates
     const tabs = await chrome.tabs.query({});
@@ -2706,8 +2733,151 @@ async function handleClipboardNewCapture(payload, sender) {
     return { success: true };
   } catch (err) {
     console.error('[DANMAN] Clipboard new capture error:', err);
+    try {
+      await handleClipboardEventLog({
+        level: 'error',
+        event: 'CAPTURE_FAIL',
+        detail: err.message || String(err),
+        extra: { contentType: payload && payload.contentType, via: payload && payload.via }
+      }, sender);
+    } catch (_) {}
     return { success: false, error: err.message };
   }
+}
+
+async function handleClipboardEventLog(payload, sender) {
+  try {
+    const entry = {
+      ts: Date.now(),
+      iso: new Date().toISOString(),
+      level: (payload && payload.level) || 'info',
+      event: (payload && payload.event) || 'CLIPBOARD',
+      detail: String((payload && payload.detail) || '').slice(0, 1000),
+      extra: Object.assign({
+        tabId: sender && sender.tab ? sender.tab.id : null,
+        tabUrl: sender && sender.tab ? sender.tab.url : ''
+      }, (payload && payload.extra) || {})
+    };
+    const stored = await chrome.storage.local.get('gpd_clipboard_event_log');
+    const log = Array.isArray(stored.gpd_clipboard_event_log) ? stored.gpd_clipboard_event_log : [];
+    log.push(entry);
+    while (log.length > 300) log.shift();
+    await chrome.storage.local.set({ gpd_clipboard_event_log: log });
+    try {
+      MasterLog.append('CLIPBOARD_' + entry.event, entry.detail, entry.extra);
+    } catch (_) {}
+    if (entry.level === 'error' || entry.level === 'warn') {
+      console.warn('[DANMAN Clipboard]', entry.event, entry.detail, entry.extra);
+    }
+    return { success: true };
+  } catch (err) {
+    console.error('[DANMAN] Clipboard event log failed:', err);
+    return { success: false, error: err.message };
+  }
+}
+
+async function handleClipboardGetEventLog(payload) {
+  const stored = await chrome.storage.local.get('gpd_clipboard_event_log');
+  const log = Array.isArray(stored.gpd_clipboard_event_log) ? stored.gpd_clipboard_event_log : [];
+  const limit = (payload && payload.limit) || 50;
+  return { success: true, events: log.slice(-limit).reverse() };
+}
+
+async function handleClipboardForcePoll(payload, sender) {
+  const tabId = sender && sender.tab && sender.tab.id;
+  const reason = (payload && payload.reason) || 'force-poll';
+  // Ask the active / sender tab to poll; also broadcast to all tabs as fallback
+  const results = [];
+  try {
+    if (tabId) {
+      try {
+        const r = await chrome.tabs.sendMessage(tabId, { type: 'CLIPBOARD_FORCE_POLL', payload: { reason: reason } });
+        results.push({ tabId: tabId, result: r });
+      } catch (e) {
+        results.push({ tabId: tabId, error: e.message });
+      }
+    } else {
+      const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+      for (const tab of tabs) {
+        if (!tab.id) continue;
+        try {
+          const r = await chrome.tabs.sendMessage(tab.id, { type: 'CLIPBOARD_FORCE_POLL', payload: { reason: reason } });
+          results.push({ tabId: tab.id, result: r });
+        } catch (e) {
+          results.push({ tabId: tab.id, error: e.message });
+        }
+      }
+    }
+  } catch (err) {
+    await handleClipboardEventLog({
+      level: 'error',
+      event: 'FORCE_POLL_FAIL',
+      detail: err.message || String(err),
+      extra: { reason: reason }
+    }, sender);
+    return { success: false, error: err.message };
+  }
+  await handleClipboardEventLog({
+    level: 'info',
+    event: 'FORCE_POLL',
+    detail: 'Forced clipboard poll (' + reason + ')',
+    extra: { reason: reason, results: results }
+  }, sender);
+  return { success: true, results: results };
+}
+
+async function handleElevenLabsTts(payload) {
+  try {
+    const cfg = await ConfigManager.load();
+    const apiKey = (payload && payload.apiKey) || (cfg.api_keys && cfg.api_keys.elevenlabs) || '';
+    const voiceId = (payload && payload.voiceId) || (cfg.elevenlabs && cfg.elevenlabs.voice_id) ||
+      (cfg.elevenlabs && cfg.elevenlabs.agent_id) || '21m00Tcm4TlvDq8ikWAM';
+    const text = String((payload && payload.text) || '').slice(0, 2500);
+    if (!apiKey) return { success: false, error: 'ElevenLabs API key missing — add it in Options / DANMAN settings' };
+    if (!text) return { success: false, error: 'No text to speak' };
+    const resp = await fetch('https://api.elevenlabs.io/v1/text-to-speech/' + encodeURIComponent(voiceId), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'xi-api-key': apiKey,
+        Accept: 'audio/mpeg'
+      },
+      body: JSON.stringify({
+        text: text,
+        model_id: (cfg.elevenlabs && cfg.elevenlabs.model_id) || 'eleven_multilingual_v2'
+      })
+    });
+    if (!resp.ok) {
+      const errText = await resp.text();
+      return { success: false, error: 'ElevenLabs ' + resp.status + ': ' + errText.slice(0, 200) };
+    }
+    const buf = await resp.arrayBuffer();
+    const bytes = new Uint8Array(buf);
+    let binary = '';
+    for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+    const b64 = btoa(binary);
+    try { MasterLog.append('ELEVENLABS_TTS', 'TTS ' + text.length + ' chars', { voiceId: voiceId }); } catch (_) {}
+    return { success: true, mime: 'audio/mpeg', dataBase64: b64 };
+  } catch (err) {
+    return { success: false, error: err.message || String(err) };
+  }
+}
+
+async function handleDanmanPageWatchToggle(payload, sender) {
+  const enabled = !!(payload && payload.enabled);
+  await chrome.storage.local.set({
+    gpd_page_watch: {
+      enabled: enabled,
+      updated: Date.now(),
+      tabId: sender && sender.tab ? sender.tab.id : null
+    }
+  });
+  try {
+    MasterLog.append('PAGE_WATCH', enabled ? 'enabled' : 'disabled', {
+      tabId: sender && sender.tab ? sender.tab.id : null
+    });
+  } catch (_) {}
+  return { success: true, enabled: enabled };
 }
 
 /**
