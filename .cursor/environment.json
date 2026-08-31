@@ -1,0 +1,4 @@
+{
+  "name": "GetPower DANMAN + MCP installer workspace",
+  "install": "npm ci"
+}
